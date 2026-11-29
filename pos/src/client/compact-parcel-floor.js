@@ -65,7 +65,9 @@ function sequenceFor(dayId,existing){
  });
  (data.bills||[]).filter(function(b){return b.restaurantId===selected;}).forEach(function(b){
   if(String(b.parcelDayId||b.businessDayId||b.day)!==String(dayId))return;
-  var n=Number(b.parcelSeq)||Number(String(b.number||"").match(/^P-(\d+)$/i)?.[1]);
+  // Older invoices may have used P-n as bill.number; treat those as historical
+ // parcel references only, never as the normal invoice sequence.
+ var n=Number(b.parcelSeq)||Number(String(b.parcelNumber||b.number||"").match(/^P-(\d+)$/i)?.[1]);
   if(Number.isSafeInteger(n)&&n>0)used.add(n);
  });
  if(existing)used.delete(existing);
@@ -98,21 +100,15 @@ function readPending(){
  return list.sort(function(a,b){return String(a.createdAt||"").localeCompare(String(b.createdAt||""));});
 }
 function displayNumbers(){
- var orders=readPending(),tokens=new Map();
- var active=data.openDays&&data.openDays[selected];
- // Unnumbered legacy parcels still receive deterministic temporary labels.
- var byDay=new Map();
- orders.forEach(function(o){
+ var tokens=new Map(),active=data.openDays&&data.openDays[selected];
+ // Display only persisted parcel identities. Never manufacture P-1/P-2/P-3
+ // placeholder labels for pending orders that have not received a sequence.
+ readPending().forEach(function(o){
   var day=o.parcelDayId||keyFor(o)||"unknown";
-  if(!byDay.has(day))byDay.set(day,new Set());
   var n=parcelSequence(o,day);
-  if(n)byDay.get(day).add(n);
- });
- orders.forEach(function(o){
-  var day=o.parcelDayId||keyFor(o)||"unknown",used=byDay.get(day);
-  var n=parcelSequence(o,day);
-  if(!n){n=1;while(used.has(n))n++;used.add(n);}
-  tokens.set(String(o.id),{order:o,number:n,label:"P-"+n,day:day,dayDate:o.parcelDay||dayFor(o.createdAt)||active?.date||""});
+  tokens.set(String(o.id),{order:o,number:n,
+   label:n?"P-"+n:"Parcel",day:day,
+   dayDate:o.parcelDay||dayFor(o.createdAt)||active?.date||""});
  });
  return tokens;
 }
@@ -244,7 +240,13 @@ function newParcel(floor){
   return /(?:\+\s*|＋\s*)?new\s+parcel\b/i.test(el.textContent||"");
  });
  if(!parcel){showToast("New Parcel action is unavailable.");return false;}
- parcel.click();return true;
+ parcel.click();
+ // Reserve P-n as soon as the parcel editor opens. The receipt's bill number
+ // is allocated only on final checkout, from the independent invoice counter.
+ if(typeof window.twReserveParcelOrder==="function"){
+  return !!window.twReserveParcelOrder();
+ }
+ return true;
 }
 function jump(value){
  var floor=findFloor();if(!floor)return;
@@ -289,7 +291,7 @@ window.twFloorParcelKeyup=function(ev){
  }
  return false;
 };
-window.twParcelInvoiceNumber=function(order,day){
+window.twParcelOrderNumber=function(order,day){
  if(!order||!isTakeaway(order))return "";
  ensureNumbers();
  var seq=Number(order.parcelSeq);
