@@ -271,6 +271,52 @@ test("P Enter reserves a parcel number only upon opening the new order",()=>{
  expect(reserves).toBe(1);
  expect(h.logs.clicks).toEqual(["new"]);
 });
+
+test("Empty P-1 to P-4 reservations are voided and removed from Open Parcel Orders",()=>{
+ const h=harness();
+ for(let n=1;n<=4;n++){
+  h.add("empty-"+n,"2026-11-28T0"+n+":00:00Z");
+  const o=h.data.orders.at(-1);
+  o.cart=[];o.parcelSeq=n;o.parcelDayId="r1d1";o.label="P-"+n;
+ }
+ h.api.renderFloor();
+ expect(h.parcelButtons).toHaveLength(0);
+ expect(h.data.orders.every((o:any)=>o.status==="void")).toBe(true);
+ expect(h.data.orders.every((o:any)=>o.voidReason==="Empty parcel abandoned")).toBe(true);
+ expect(h.data.audit.filter((a:any)=>a.action==="empty_parcel_discarded")).toHaveLength(4);
+ expect(h.logs.saves).toBe(1);
+ h.api.renderFloor(); // idempotent: no second mutation or audit records
+ expect(h.logs.saves).toBe(1);
+ expect(h.data.audit).toHaveLength(4);
+});
+test("Real saved parcels remain visible while empty ones are discarded",()=>{
+ const h=harness();
+ h.add("empty","2026-11-28T09:00:00Z");
+ h.data.orders[0].cart=[];
+ h.data.orders[0].parcelSeq=1;h.data.orders[0].parcelDayId="r1d1";
+ h.add("with-item","2026-11-28T09:01:00Z");
+ h.data.orders[1].parcelSeq=2;h.data.orders[1].parcelDayId="r1d1";
+ h.api.renderFloor();
+ expect(h.parcelButtons.map((b:any)=>b.textContent)).toEqual(["P-2"]);
+ expect(h.data.orders[0].status).toBe("void");
+ expect(h.data.orders[1].status).toBe("open");
+ const match=h.api.nextOrderCandidate(1);
+ expect(match).toBeNull();
+ expect(h.api.nextOrderCandidate(2)?.order.id).toBe("with-item");
+});
+test("Never void a parcel associated with a saved bill even if its cart is empty",()=>{
+ const h=harness();
+ h.add("linked","2026-11-28T09:00:00Z");
+ h.data.orders[0].cart=[];
+ h.data.orders[0].parcelSeq=1;h.data.orders[0].parcelDayId="r1d1";
+ h.data.bills.push({id:"invoice1",restaurantId:"r1",checkoutOrderId:"linked",
+  number:"INV/26/000001",parcelNumber:"P-1"});
+ h.api.renderFloor();
+ expect(h.data.orders[0].status).toBe("open");
+ expect(h.parcelButtons).toHaveLength(0);
+ expect(h.logs.saves).toBe(0);
+});
+
 test("Parcel counter respects the reserved business day rather than the wall-clock date",()=>{
  const h=harness();
  h.data.openDays.r1={id:"business-day-next",date:"2026-11-29"};
