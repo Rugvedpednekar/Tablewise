@@ -220,13 +220,15 @@ test("Occupied table cards show only their table number and free tables stay hid
  expect(h.logs.style).toContain(".fl-table-grid>button.tw-table-hidden{display:none!important}");
  expect(h.logs.style).toContain("button.tw-table-number-card{font-size:0!important;color:transparent!important}");
 });
-test("Legacy parcel orders without a matching section still remain visible by Parcel label",()=>{
+test("Legacy parcel orders without a matching section remain accessible without invented numbers",()=>{
  const h=harness();
  h.add("legacy","2026-11-28T09:00:00Z");
  h.data.orders[0].sectionId="old-deleted-parcel-section";
  expect(h.api.parcelOrders()).toHaveLength(1);
  h.api.renderFloor();
  expect(h.parcelButtons).toHaveLength(1);
+ expect(h.parcelButtons[0].textContent).toBe("Parcel");
+ h.api.ensureNumbers();h.api.renderFloor();
  expect(h.parcelButtons[0].textContent).toBe("P-1");
 });
 
