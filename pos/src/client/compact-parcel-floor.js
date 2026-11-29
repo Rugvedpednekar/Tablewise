@@ -86,7 +86,9 @@ function ensureNumbers(opts){
   if(o.parcelSeq&&o.parcelDayId)return;
   if(!activeDay)activeDay=currentDay();
   var oldDate=dayFor(o.createdAt);
-  var dayId=oldDate&&activeDay.date!==oldDate?oldDate:activeDay.id;
+  // An explicitly reserved parcel uses its business-day key even when day-end
+  // crossed midnight or the active business date differs from the wall clock.
+  var dayId=o.parcelDayId||(oldDate&&activeDay.date!==oldDate?oldDate:activeDay.id);
   o.parcelSeq=sequenceFor(dayId);
   o.parcelDayId=dayId;
   o.parcelDay=dayId===activeDay.id?activeDay.date:oldDate||activeDay.date;
