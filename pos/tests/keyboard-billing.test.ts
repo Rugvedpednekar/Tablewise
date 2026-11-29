@@ -64,7 +64,7 @@ function harness(popupAllowed=true,opts:{parcel?:boolean, deferCheckout?:boolean
   }:null
  };
  const outer=source.replace(/\}\)\(\);\s*$/,
-   "return {kb,screen,pick,paint,key,action,saveQty,openPreview,printAndComplete,enterView,enterAdd,lookup,aggregateReceiptLines,taxRateLabel,"+
+   "return {kb,screen,pick,paint,key,action,invoice,saveQty,openPreview,printAndComplete,enterView,enterAdd,lookup,aggregateReceiptLines,taxRateLabel,"+
    "getDraw:function(){return draw;},getSaveBill:function(){return saveBill;},getCart:function(){return cart;},getActiveOrder:function(){return activeOrderId;},getTable:function(){return tableId;}};})();");
  if(outer===source)throw Error("Could not instrument keyboard billing source");
  const params=["document","window","tab","selected","sectionId","tableId","activeOrderId","cart","data","draw","printBill","saveBill",
@@ -929,4 +929,43 @@ test("Cashiers cannot cancel the table or complete a discounted checkout",()=>{
  h.obj.kb.discount="5";
  h.obj.printAndComplete();
  expect(h.requests).toHaveLength(0);
+});
+
+test("Opening a parcel reserves P-1 before items without allocating a bill number",()=>{
+ const h=harness(true,{parcel:true});
+ let invoiceCalls=0;
+ h.window.twParcelOrderNumber=(order:any,day:any)=>{
+  if(!order.parcelSeq){order.parcelSeq=1;order.parcelDayId=day.id;order.label="P-1";}
+  return "P-"+order.parcelSeq;
+ };
+ expect(h.window.twReserveParcelOrder()).toBe(true);
+ expect(h.data.orders).toHaveLength(1);
+ expect(h.data.orders[0]).toMatchObject({
+  status:"open",sectionId:"parcel",tableId:"",parcelSeq:1,
+  parcelDayId:"day1",label:"P-1",cart:[]
+ });
+ expect(h.obj.screen()).toContain("P-1");
+ expect(h.data.bills).toHaveLength(0);
+ expect(h.obj.getActiveOrder()).toBe(h.data.orders[0].id);
+ expect(h.window.twReserveParcelOrder()).toBe(true);
+ expect(h.data.orders).toHaveLength(1);
+});
+test("Parcel P-1 can have ordinary bill no 2 without consuming its P-sequence",()=>{
+ const h=harness(true,{parcel:true});
+ h.window.twParcelOrderNumber=(order:any,day:any)=>{
+  order.parcelSeq=1;order.parcelDayId=day.id;order.label="P-1";
+  return "P-1";
+ };
+ h.window.twReserveParcelOrder();
+ h.data.bills.push({number:"1",restaurantId:"r1",businessDate:"2026-11-26"});
+ h.set("kb-code","615");h.key("Enter");h.key("Enter");
+ const calc={lines:[{name:"MINERAL WATER 500ML",qty:1,price:1500,total:1500}],
+ subtotal:1500,discount:0,taxable:1500,cgst:0,sgst:0,roundOff:0,grand:1500};
+ const invoice=h.obj.invoice(calc);
+ expect(invoice.number).toBe("2");
+ expect(invoice.number).not.toBe("P-1");
+ expect(invoice.parcelNumber).toBe("P-1");
+ expect(invoice.parcelSeq).toBe(1);
+ expect(invoice.parcelDayId).toBe("day1");
+ expect(invoice.tableName).toBe("P-1");
 });
