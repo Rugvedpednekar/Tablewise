@@ -498,15 +498,14 @@ function removeHighlighted(){
 function invoice(calc){
 var sec=selSection(),table=(data.tables[selected]||[]).find(function(t){return t.id===tableId;}),day=getOpenDay(true);
 var open=(data.orders||[]).find(function(order){return order.id===activeOrderId&&order.status==="open";});
-var parcel=sec?.kind==="takeaway"&&typeof window.twParcelInvoiceNumber==="function"?
- window.twParcelInvoiceNumber(open,day):"";
-var parcelNumberUsed=parcel&&(data.bills||[]).some(function(bill){
- return bill.restaurantId===selected&&(bill.businessDate||bill.day)===day.date&&String(bill.number)===parcel;
-});
-var number=cloudOffline?twCheckoutNumber():parcel&&!parcelNumberUsed?parcel:newInvoiceNumber(day);
+// The parcel sequence is an ORDER reference, not an invoice number.
+var parcel=isCurrentParcel()&&typeof window.twParcelOrderNumber==="function"?
+ window.twParcelOrderNumber(open,day):"";
+var number=cloudOffline?twCheckoutNumber():newInvoiceNumber(day);
 return {id:cloudOffline?"b-"+crypto.randomUUID():"b"+data.seq++,number:number,restaurantId:selected,day:day.date,businessDate:day.date,businessDayId:day.id,time:new Date().toISOString(),
 type:sec?.kind||"dine-in",sectionName:sec?.name||"",sectionId:sectionId,tableName:parcel||table?.name||"",
-parcelSeq:parcel?open?.parcelSeq:null,parcelDayId:parcel?open?.parcelDayId:null,status:"paid",payments:[],
+parcelNumber:parcel||"",parcelSeq:parcel?open?.parcelSeq:null,
+parcelDayId:parcel?open?.parcelDayId:null,status:"paid",payments:[],
 subtotal:calc.subtotal,discount:calc.discount,discountKind:discountKind,discountReason:discountReason,taxable:calc.taxable,
 cgst:calc.cgst,sgst:calc.sgst,roundOff:calc.roundOff,total:calc.grand,issuer:JSON.parse(JSON.stringify(branchCfg())),
 customerGstin:kb.gstin,customerGstName:kb.gstName,billInstruction:kb.instruction,
@@ -520,7 +519,9 @@ return '<tr><td>'+e(x.name)+(x.comment?'<small>'+e(x.comment)+'</small>':'')+
 }).join("");
 var doc='<!doctype html><html><head><meta charset="utf-8"><title>Bill '+e(b.number)+'</title><style>@page{size:'+
 (cfg.receiptWidth==="58"?"58":"80")+'mm auto;margin:2mm}body{font:12px Arial;max-width:350px;margin:auto;color:#111}h3,p{text-align:center}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:5px 2px;border-bottom:1px dotted #aaa;text-align:right}td:nth-child(2),th:nth-child(2){text-align:left}.total{display:flex;justify-content:space-between;padding:5px 0}.grand{font-size:17px;border-top:1px solid #222;font-weight:800}</style></head><body>'+
-'<h3>'+e(cfg.legalName||selectedName())+'</h3><p>'+e(cfg.address||"")+'<br>Bill #'+e(b.number)+' · '+e(b.businessDate||b.day)+'<br>'+e(b.sectionName||"")+' '+e(b.tableName||"")+'</p>'+
+'<h3>'+e(cfg.legalName||selectedName())+'</h3><p>'+e(cfg.address||"")+'<br>Bill #'+e(b.number)+
+ (b.parcelNumber?'<br>Parcel '+e(b.parcelNumber):"")+
+ ' · '+e(b.businessDate||b.day)+'<br>'+e(b.sectionName||"")+' '+e(b.tableName||"")+'</p>'+
 (b.customerGstin?'<p>Customer GSTIN: '+e(b.customerGstin)+'<br>'+e(b.customerGstName||"")+'</p>':"")+
 '<table><thead><tr><th>Item</th><th>Rate</th><th>Qty</th><th>Amount</th></tr></thead><tbody>'+rows+'</tbody></table>'+
 '<div class="total">Subtotal <b>'+money(b.subtotal)+'</b></div><div class="total">Discount <b>− '+money(b.discount||0)+'</b></div>'+
@@ -865,6 +866,38 @@ return result;};
 // Reopen a pending parcel from its floor card or P-number shortcut. The
 // keyboard billing workspace also opens when older floor code cannot render a
 // takeaway billing pane from activeOrderId alone.
+// Create/reserve the parcel's P-n order reference at opening, without
+// consuming an invoice number. Empty abandoned parcels are voided by Esc.
+window.twReserveParcelOrder=function(){
+ if(tab!=="pos"||!isCurrentParcel())return false;
+ var open=(data.orders||[]).find(function(o){
+  return o.id===activeOrderId&&o.restaurantId===selected&&o.status==="open";
+ });
+ if(open){
+  if(typeof window.twParcelOrderNumber==="function"){
+   var old=JSON.stringify(data);
+   window.twParcelOrderNumber(open,getOpenDay(true));
+   if(!saveTheData(old)){showToast("Could not reserve parcel number.");return false;}
+   kb.context="";draw();
+  }
+  return true;
+ }
+ if(cart.length){showToast("Finish saving the current order first.");return false;}
+ var previous=JSON.stringify(data),previousId=activeOrderId;
+ try{
+  var now=new Date().toISOString();
+  var order={id:cloudOffline?"o-"+crypto.randomUUID():"o"+data.seq++,
+   restaurantId:selected,sectionId:sectionId,tableId:"",status:"open",
+   label:"Parcel",createdAt:now,updatedAt:now,cart:[]};
+  data.orders.push(order);activeOrderId=order.id;
+  if(typeof window.twParcelOrderNumber==="function")window.twParcelOrderNumber(order,getOpenDay(true));
+  if(!saveTheData(previous))throw Error("Could not reserve the parcel order.");
+  kb.context="";draw();return true;
+ }catch(error){
+  data=JSON.parse(previous);activeOrderId=previousId;
+  showToast(error.message||"Could not open parcel.");return false;
+ }
+};
 window.twOpenSavedParcelOrder=function(order){
  if(tab!=="pos"||!order||order.status!=="open"||order.restaurantId!==selected)return false;
  sectionId=order.sectionId;tableId="";activeOrderId=order.id;
