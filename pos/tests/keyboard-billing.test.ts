@@ -729,10 +729,10 @@ test("An unexpectedly nonempty saved order cannot be discarded by closing an emp
 
 test("Shortcut labels reflect direct return for empty tables and Viewing Mode for saved items",()=>{
  const h=harness();
- expect(h.obj.screen()).toContain("[Esc / -] Back to Tables");
+ expect(h.obj.screen()).toContain("<kbd>Esc / −</kbd>Back to Tables");
  expect(h.obj.screen()).toContain("Esc / - · Tables");
  h.set("kb-code","615");h.key("Enter");h.key("Enter");
- expect(h.obj.screen()).toContain("[Esc / -] Viewing mode");
+ expect(h.obj.screen()).toContain("<kbd>Esc / −</kbd>Viewing mode");
  expect(h.obj.screen()).toContain("Esc / - · View");
 });
 

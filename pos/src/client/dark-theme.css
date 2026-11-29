@@ -362,7 +362,7 @@ html[data-theme="dark"] #content .fl-root :is(.fl-menu-item,.fl-item,.fl-table,.
  background:#2a414a!important;
  border-color:#54877b!important;
 }
-html[data-theme="dark"] #content .fl-root button:not(.tw-new-zomato):not(.tw-pos-action-btn):not(.btn):not(.fl-primary):not(.fl-danger):not(.fl-success):not([class*="primary"]):not([class*="danger"]):not([class*="success"]){
+html[data-theme="dark"] #content .fl-root:where(:not(#twkb)) button:where(:not(.tw-table-occupied, .occupied, [data-status="occupied"], [data-fl="parcel-open"])):not(.tw-new-zomato):not(.tw-pos-action-btn):not(.btn):not(.fl-primary):not(.fl-danger):not(.fl-success):not([class*="primary"]):not([class*="danger"]):not([class*="success"]){
  background:#263e46!important;
  color:#e4f2ed!important;
  border-color:#426068!important;

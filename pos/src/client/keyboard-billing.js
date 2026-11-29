@@ -29,10 +29,15 @@ return '<button type="button" role="option" aria-selected="'+active+'" class="kb
 '<span class="kb-line-qty">'+v.qty+'</span>'+
 '<strong class="kb-line-amount">'+money(v.price*v.qty)+'</strong></button>';}).join("");
 var body='<div id="twkb" class="fl-root fl-billing"><div class="kb-head">'+button('← Tables','floor')+
-'<div><small>'+e(selectedName())+' · '+e(section?.name||"")+'</small><h2>'+e(detail())+'</h2></div><b class="kb-mode">'+
-(viewing?'VIEWING MODE — 0 TO ADD':'ADD ITEM — CODE OR NAME')+'</b></div>'+
-'<div class="kb-shortcuts">'+(viewing?'[Esc / -] Save & Tables &nbsp; [1] Cancel table &nbsp; [3] Shift table &nbsp; [5] Print bill &nbsp; [↑ ↓] Choose &nbsp; [Del] Remove &nbsp; [0] Add item':
-'[0] Add new item &nbsp; [Esc / -] '+(cart.length?'Viewing mode':'Back to Tables')+' &nbsp; [↑ ↓] Choose &nbsp; [Enter] Select / Save &nbsp; [5] Print bill')+'</div>'+
+'<div><small>'+e(selectedName())+' · '+e(section?.name||"")+'</small><h2>'+e(tableDisplayName(detail()))+'</h2></div><span class="kb-mode">'+
+(viewing?'VIEWING MODE — 0 TO ADD':'ADD ITEM — CODE OR NAME')+'</span></div>'+
+'<div class="kb-shortcuts" aria-label="Keyboard shortcuts">'+(viewing?[
+ ["Esc / −","Save & Tables"],["1","Cancel table"],["3","Shift table"],["5","Print bill"],
+ ["↑ ↓","Choose"],["Del","Remove"],["0","Add item"]
+]:[
+ ["0","Add new item"],["Esc / −",cart.length?"Viewing mode":"Back to Tables"],["↑ ↓","Choose"],
+ ["Enter","Select / Save"],["5","Print bill"]
+]).map(function(shortcut){return '<span><kbd>'+shortcut[0]+'</kbd>'+shortcut[1]+'</span>';}).join("")+'</div>'+
 (viewing&&kb.step==="list"?
  '<div class="kb-touch-controls kb-touch-view" aria-label="Viewing Mode touch controls">'+
  '<div class="kb-touch-row kb-touch-main">'+button('0 · Add Item','add')+button('Save & Tables','floor')+button('5 · Print Bill','preview')+'</div>'+

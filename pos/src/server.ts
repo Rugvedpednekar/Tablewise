@@ -5,6 +5,7 @@ import {runRestaurantDeletionSmoke} from "./restaurant-deletion-smoke";
 import {answerAppQuestion} from "./ai-chat";
 const htmlTemplate = await Bun.file(new URL("./client/index.html", import.meta.url)).text();
 const darkThemeCSS = await Bun.file(new URL("./client/dark-theme.css", import.meta.url)).text();
+const workspaceCSS = await Bun.file(new URL("./client/workspace.css", import.meta.url)).text();
 const aiChatJS = await Bun.file(new URL("./client/ai-chat.js", import.meta.url)).text();
 const aiLiveDataJS = await Bun.file(new URL("./client/ai-live-data.js", import.meta.url)).text();
 const aiChatCSS = await Bun.file(new URL("./client/ai-chat.css", import.meta.url)).text();
@@ -149,7 +150,7 @@ html=html.replace(ownerBoot,compactParcelFloor+"\n"+ownerBoot);
 // Scope dark styles to the selected theme, including styles injected at runtime.
 html=html.replace("</head>",'<style id="tablewise-dark-theme">'+darkThemeCSS+'</style></head>');
 html=html.replace("/*__AI_CHAT_JS__*/",()=>aiLiveDataJS+"\n"+aiChatJS)
- .replace("</head>",()=>`<style>${aiChatCSS}</style></head>`);
+ .replace("</head>",()=>`<style>${aiChatCSS}</style><style id="tablewise-workspace">${workspaceCSS}</style></head>`);
 const clientScript=html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
 if(!clientScript)throw Error("Compiled client code missing");
 new Function(clientScript);
