@@ -114,7 +114,7 @@ test("Day-end changes the business-day key and P numbering restarts from 1",()=>
  expect(h.data.orders.find((o:any)=>o.id==="new").parcelSeq).toBe(1);
  expect(h.data.orders.find((o:any)=>o.id==="new").parcelDayId).toBe("r1d2");
  expect(h.data.orders.find((o:any)=>o.id==="old").parcelSeq).toBe(1);
- const result=h.window.twParcelInvoiceNumber(h.data.orders.find((o:any)=>o.id==="new"),h.data.openDays.r1);
+ const result=h.window.twParcelOrderNumber(h.data.orders.find((o:any)=>o.id==="new"),h.data.openDays.r1);
  expect(result).toBe("P-1");
 });
 test("P only fills the floor lookup field; Enter on P opens New Parcel",()=>{
@@ -163,12 +163,14 @@ test("Shared host captures parcel keys ahead of the legacy P hotkey",()=>{
  expect(index).toContain('window.twFloorParcelKeyup==="function"&&window.twFloorParcelKeyup(ev)');
  expect(server).toContain("./client/compact-parcel-floor.js");
 });
-test("The keyboard invoice generator uses P parcel number in bill history and receipt",()=>{
+test("Parcel order tracking and the ordinary invoice number are independent",()=>{
  const kb=readFileSync(new URL("../src/client/keyboard-billing.js",import.meta.url),"utf8");
- expect(kb).toContain('window.twParcelInvoiceNumber(open,day)');
- expect(kb).toContain('var number=cloudOffline?twCheckoutNumber():parcel&&!parcelNumberUsed?parcel:newInvoiceNumber(day);');
- expect(kb).toContain('tableName:parcel||table?.name||""');
- expect(kb).toContain("parcelDayId:parcel?open?.parcelDayId:null");
+ expect(kb).toContain('window.twParcelOrderNumber(open,day)');
+ expect(kb).toContain('var number=cloudOffline?twCheckoutNumber():newInvoiceNumber(day);');
+ expect(kb).not.toContain('var number=cloudOffline?twCheckoutNumber():parcel&&!parcelNumberUsed');
+ expect(kb).toContain('parcelNumber:parcel||""');
+ expect(kb).toContain('parcelDayId:parcel?open?.parcelDayId:null');
+ expect(kb).toContain("'<br>Parcel '+e(b.parcelNumber)");
 });
 
 test("An open parcel is rendered as a P-number card even when legacy floor has no cards",()=>{
@@ -245,4 +247,34 @@ test("The saved-order bridge is preferred over legacy floor rendering when prese
  h.parcelButtons[0].click();
  expect(got?.id).toBe("bridge");
  expect(h.logs.oldDraw).toBe(0);
+});
+
+test("Unnumbered pending parcels are not presented as fake P-1/P-2/P-3 cards",()=>{
+ const h=harness();
+ h.add("pending-one","2026-11-28T09:00:00Z");
+ h.add("pending-two","2026-11-28T10:00:00Z");
+ // Do not allocate numbers merely to paint the floor.
+ h.api.renderFloor();
+ expect(h.data.orders.some((o:any)=>!!o.parcelSeq)).toBe(false);
+ expect(h.parcelButtons.map((b:any)=>b.textContent)).toEqual(["Parcel","Parcel"]);
+ expect(h.parcelButtons.some((b:any)=>/^P-\d+$/.test(b.textContent))).toBe(false);
+});
+test("P Enter reserves a parcel number only upon opening the new order",()=>{
+ const h=harness();
+ let reserves=0;
+ h.window.twReserveParcelOrder=()=>{reserves++;return true;};
+ h.key("p",h.doc.body);
+ expect(reserves).toBe(0);
+ h.key("Enter");
+ expect(reserves).toBe(1);
+ expect(h.logs.clicks).toEqual(["new"]);
+});
+test("Parcel counter respects the reserved business day rather than the wall-clock date",()=>{
+ const h=harness();
+ h.data.openDays.r1={id:"business-day-next",date:"2026-11-29"};
+ h.add("reserved","2026-11-28T10:00:00Z");
+ h.data.orders[0].parcelDayId="business-day-next";
+ h.api.ensureNumbers();
+ expect(h.data.orders[0].parcelDayId).toBe("business-day-next");
+ expect(h.data.orders[0].parcelSeq).toBe(1);
 });
