@@ -97,8 +97,32 @@ function ensureNumbers(opts){
  });
  return changed;
 }
+function isEmptyParcel(order){
+ return isTakeaway(order)&&order.status==="open"&&
+  Array.isArray(order.cart)&&order.cart.length===0;
+}
+function cleanupEmptyParcels(){
+ var floor=findFloor();if(!floor)return 0;
+ // Empty reserved P-n orders have no items and are not pending bills. Void
+ // their records instead of deleting history or reusing reserved sequences.
+ var stale=parcelOrders().filter(function(o){
+  return isEmptyParcel(o)&&String(o.id)!==String(activeOrderId||"")&&
+   !(data.bills||[]).some(function(b){return b.checkoutOrderId===o.id||b.orderId===o.id;});
+ });
+ if(!stale.length)return 0;
+ var previous=JSON.stringify(data),stamp=new Date().toISOString();
+ stale.forEach(function(o){
+  o.status="void";o.voidAt=stamp;o.voidReason="Empty parcel abandoned";
+  data.audit.push({action:"empty_parcel_discarded",restaurantId:selected,
+   orderId:o.id,parcelSeq:o.parcelSeq||null,at:stamp});
+ });
+ if(!saveTheData(previous))return 0;
+ return stale.length;
+}
 function readPending(){
- var list=parcelOrders().filter(function(o){return o.status==="open";});
+ var list=parcelOrders().filter(function(o){
+  return o.status==="open"&&!isEmptyParcel(o);
+ });
  return list.sort(function(a,b){return String(a.createdAt||"").localeCompare(String(b.createdAt||""));});
 }
 function displayNumbers(){
@@ -158,6 +182,7 @@ function applyTableNumbers(floor){
 }
 function renderFloor(){
  var floor=findFloor();if(!floor)return;
+ cleanupEmptyParcels();
  applyTableNumbers(floor);
  var lookup=tableInput(floor);
  if(lookup){
@@ -205,7 +230,7 @@ function renderFloor(){
  }
 }
 function openPendingParcel(orderId){
- var order=(data.orders||[]).find(function(o){return String(o.id)===String(orderId)&&o.status==="open"&&isTakeaway(o);});
+ var order=(data.orders||[]).find(function(o){return String(o.id)===String(orderId)&&o.status==="open"&&isTakeaway(o)&&!isEmptyParcel(o);});
  if(!order){showToast("This parcel is no longer pending.");return false;}
  // Use the keyboard billing module's saved-order entry point when available.
  if(typeof window.twOpenSavedParcelOrder==="function"){
