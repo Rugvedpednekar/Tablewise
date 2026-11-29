@@ -886,9 +886,11 @@ window.twReserveParcelOrder=function(){
  var previous=JSON.stringify(data),previousId=activeOrderId;
  try{
   var now=new Date().toISOString();
+  var day=getOpenDay(true);
   var order={id:cloudOffline?"o-"+crypto.randomUUID():"o"+data.seq++,
    restaurantId:selected,sectionId:sectionId,tableId:"",status:"open",
-   label:"Parcel",createdAt:now,updatedAt:now,cart:[]};
+   label:"Parcel",parcelDayId:day.id,parcelDay:day.date,
+   createdAt:now,updatedAt:now,cart:[]};
   data.orders.push(order);activeOrderId=order.id;
   if(typeof window.twParcelOrderNumber==="function")window.twParcelOrderNumber(order,getOpenDay(true));
   if(!saveTheData(previous))throw Error("Could not reserve the parcel order.");
