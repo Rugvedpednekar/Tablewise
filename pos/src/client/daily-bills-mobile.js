@@ -106,6 +106,7 @@
     '</span><strong>'+money(item.total===undefined?Number(item.price||0)*Number(item.qty||0):item.total)+'</strong></div>';
   }).join("");
   var backdrop=document.createElement("div");backdrop.id="tw-mobile-receipt-preview";
+  var pending=typeof twReceiptPending==="function"&&twReceiptPending(b);
   var paper='<div class="tw-mobile-receipt-paper"><h2>'+e(title)+'</h2>'+
    '<p>'+e(cfg.address||"")+'</p><p>Bill '+e(b.number)+' · '+e(b.businessDate||b.day)+
    '<br>'+e(b.sectionName||b.type||"")+'</p><hr>'+lines+'<hr>'+
@@ -114,11 +115,12 @@
    '<div class="tw-mobile-receipt-line"><span>GST</span><strong>'+money((b.cgst||0)+(b.sgst||0))+'</strong></div>'+
    '<div class="tw-mobile-receipt-line tw-mobile-receipt-total"><span>TOTAL</span><strong>'+money(b.total)+'</strong></div>'+
    '<p>'+e(b.status==="cancelled"?"CANCELLED":cfg.footer||"Thank you!")+'</p>'+
+   (pending?'<p><strong>OFFLINE COPY · SYNC PENDING</strong></p>':'')+
    '<small>DEMO RECEIPT — NOT A VALID TAX INVOICE</small></div>';
   backdrop.innerHTML='<div class="tw-mobile-receipt-card"><h3>Receipt · '+e(title)+'</h3>'+
    paper+'<div class="tw-mobile-receipt-actions">'+
    '<button type="button" id="tw-mobile-receipt-print">Print Receipt</button>'+
-   (typeof receiptPDF==="function"?'<button type="button" id="tw-mobile-receipt-pdf">Get Receipt PDF</button>':"")+
+   (!pending&&typeof receiptPDF==="function"?'<button type="button" id="tw-mobile-receipt-pdf">Get Receipt PDF</button>':"")+
    '<button type="button" id="tw-mobile-receipt-close">Close</button></div></div>';
   document.body.appendChild(backdrop);
   backdrop.querySelector("#tw-mobile-receipt-close").onclick=function(){backdrop.remove();};

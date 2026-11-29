@@ -47,6 +47,12 @@ window.addEventListener("popstate",function(event){
  if(!media.matches)return;
  var target=event.state&&event.state.twAppNavigation?event.state:{tab:"dashboard",view:"page"};
  var currentRoute=current();
+ if(window.twCheckoutPending?.()){
+   history.pushState(currentRoute,document.title,location.href);
+   lastKey=keyOf(currentRoute);
+   showToast("Finish confirming the bill before leaving this order.");
+   return;
+ }
  var openDialog=document.querySelector("dialog[open]");
  if(openDialog){
    if(typeof openDialog.close==="function")openDialog.close();

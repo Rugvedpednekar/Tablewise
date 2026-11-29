@@ -12,6 +12,7 @@ export function parseRestaurantSnapshot(raw) {
   try{state=JSON.parse(state);}
   catch{throw Error("Saved restaurant snapshot could not be decoded");}
  }
+ if(state?.factoryReset===true&&state.branchSettings===undefined)state={...state,branchSettings:{}};
  if(!state||typeof state!=="object"||Array.isArray(state)||
     !Array.isArray(state.restaurants)||!Array.isArray(state.bills)||
     !Array.isArray(state.closings)||!state.openDays||typeof state.openDays!=="object"||

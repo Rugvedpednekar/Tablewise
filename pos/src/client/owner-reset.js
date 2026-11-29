@@ -62,7 +62,7 @@
   if(!cloudReady||cloudBusy||cloudPending||cloudConflict)return uxAlert("Finish cloud synchronization before resetting.");
   modal('<h2 id="tw-owner-title">Reset Everything</h2>'+
    '<p><strong>This permanently erases all restaurant records, menus, bills, tables, settings, orders, reports and employee photos from the shared database.</strong> It also clears payroll, attendance, advances and salary history from each signed-in browser as it reconnects.</p>'+
-   '<p>Your login credentials and owner PIN will be retained. Export backups first if needed. The reset cannot be undone.</p>'+
+   '<p>Login credentials, owner PIN, staff accounts, and staff activity will be retained. Export backups first if needed. The reset cannot be undone.</p>'+
    '<form id="tw-reset-form"><label>Type RESET EVERYTHING<input id="tw-reset-confirm" spellcheck="false" autocomplete="off" required></label>'+
    '<label>Owner PIN<input id="tw-reset-pin" type="password" inputmode="numeric" minlength="6" maxlength="8" required autocomplete="off"></label>'+
    '<div class="tw-owner-actions"><button class="btn danger" type="submit">Permanently Reset Everything</button><button type="button" class="btn" data-tw-owner-close="1">Cancel</button></div><p class="tw-owner-feedback" id="tw-owner-feedback" role="alert"></p></form>');
@@ -75,6 +75,7 @@
  const previousSettings=settings;
  settings=function(){
   let output=previousSettings.apply(this,arguments);
+  if(typeof staffRole!=="undefined"&&staffRole!=="owner")return output;
   output=output.replace(/<button class="btn danger" data-action="reset">Reset Demo<\/button>/g,"");
   return output+'<section class="panel tw-owner-panel" style="margin-top:18px"><h2 class="panel-title">Owner Security</h2>'+
    '<p class="panel-sub">Owner PIN: <strong>'+(security.pinConfigured?"Configured":"Not configured")+'</strong>. Use the owner login password to set or change it.</p>'+
@@ -84,7 +85,7 @@
    '<button class="btn danger" data-tw-owner-action="reset" type="button" '+(security.pinConfigured?"":'disabled title="Set the owner PIN first"')+'>Reset Everything</button></section>';
  };
  async function loadSecurity(refresh){
-  if(!cloudReady||reading)return;
+  if(!cloudReady||reading||(typeof staffRole!=="undefined"&&staffRole==="cashier"))return;
   reading=true;
   try{
    const r=await cloudReq("/api/owner/status");if(!r.ok)return;

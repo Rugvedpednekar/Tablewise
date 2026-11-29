@@ -59,3 +59,8 @@ test("Invalid saved snapshot fails closed without erasing bills",()=>{
   expect(()=>parseRestaurantSnapshot(value)).toThrow();
  }
 });
+
+test("Legacy factory resets without branch settings can still be loaded",()=>{
+ const legacy={factoryReset:true,restaurants:[{id:"r1"}],bills:[],closings:[],openDays:{}};
+ expect(parseRestaurantSnapshot(JSON.stringify(legacy))).toEqual({...legacy,branchSettings:{}});
+});

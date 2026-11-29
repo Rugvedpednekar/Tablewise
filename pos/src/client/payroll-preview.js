@@ -155,7 +155,8 @@ var tpData=tpRead(),tpPeriod=tpMonth(0);
 var tpPhotoChanged={},tpPhotoQueue=Promise.resolve();
 function tpPhotoNetworkReady(){
  return typeof fetch==="function"&&typeof window!=="undefined"&&!!window.location&&
-  /^https?:$/.test(window.location.protocol)&&typeof cloudReady!=="undefined"&&cloudReady;
+  /^https?:$/.test(window.location.protocol)&&typeof cloudReady!=="undefined"&&cloudReady&&
+  (typeof staffRole==="undefined"||staffRole!=="cashier");
 }
 function tpPublishPhoto(id,photo){
  if(!tpPhotoNetworkReady())return Promise.resolve(false);

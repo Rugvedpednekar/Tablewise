@@ -10,7 +10,7 @@ export function freshRestaurantState(){
   menus[id]=[];
  }
  return {schema:1,restaurants,menus,bills:[],employees:[],closings:[],seq:1,
-  orders:[],customers:[],deliveryBoys:[],deliveries:[],invoiceCounters:{},openDays:{},audit:[],
+  orders:[],customers:[],deliveryBoys:[],deliveries:[],invoiceCounters:{},openDays:{},branchSettings:{},audit:[],
   factoryReset:true};
 }
 

@@ -3,6 +3,7 @@ import {normalizeRestaurantNames} from "./restaurant-name";
 import {createOwnerResetController} from "./owner-reset";
 import {runRestaurantDeletionSmoke} from "./restaurant-deletion-smoke";
 import {answerAppQuestion} from "./ai-chat";
+import {cashierUpdate, preservesManagerHistory, staffEvents, stateForStaff, validateCheckout, type StaffIdentity} from "./staff-access";
 const htmlTemplate = await Bun.file(new URL("./client/index.html", import.meta.url)).text();
 const darkThemeCSS = await Bun.file(new URL("./client/dark-theme.css", import.meta.url)).text();
 const workspaceCSS = await Bun.file(new URL("./client/workspace.css", import.meta.url)).text();
@@ -147,6 +148,17 @@ const compactParcelFloor=await Bun.file(new URL("./client/compact-parcel-floor.j
 new Function(compactParcelFloor);
 if(!html.includes(ownerBoot))throw Error("Compact parcel floor insertion point missing");
 html=html.replace(ownerBoot,compactParcelFloor+"\n"+ownerBoot);
+const offlineReconcile=await Bun.file(new URL("./client/offline-reconcile.js",import.meta.url)).text();
+new Function(offlineReconcile);
+const desktopWorkspace=await Bun.file(new URL("./client/desktop-workspace.js",import.meta.url)).text();
+new Function(desktopWorkspace);
+html=html.replace(ownerBoot,()=>offlineReconcile+"\n"+desktopWorkspace+"\n"+ownerBoot);
+const desktopAssets=new Map([
+ ["/desktop-worker.js","text/javascript; charset=utf-8"],
+ ["/desktop-manifest.json","application/manifest+json"],
+ ["/desktop-icon-192.png","image/png"],
+ ["/desktop-icon-512.png","image/png"],
+]);
 // Scope dark styles to the selected theme, including styles injected at runtime.
 html=html.replace("</head>",'<style id="tablewise-dark-theme">'+darkThemeCSS+'</style></head>');
 html=html.replace("/*__AI_CHAT_JS__*/",()=>aiLiveDataJS+"\n"+aiChatJS)
@@ -156,7 +168,7 @@ if(!clientScript)throw Error("Compiled client code missing");
 new Function(clientScript);
 
 import { SQL } from "bun";
-import {createHmac,timingSafeEqual,scryptSync} from "node:crypto";
+import {createHash,createHmac,randomBytes,timingSafeEqual,scryptSync} from "node:crypto";
 const db=new SQL(Bun.env.DATABASE_URL,{max:4});
 const secret=Bun.env.DEMO_SESSION_SECRET,user=Bun.env.DEMO_USERNAME,hash=Bun.env.DEMO_PASSWORD_SCRYPT;
 if(!secret||!user||!hash)throw Error("Login configuration missing");
@@ -175,7 +187,39 @@ function photosReady(){
 const cookie="tw_demo_session";
 function sign(v){return createHmac("sha256",secret).update(v).digest("hex");}
 function same(a,b){let x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);}
-function auth(req){let str=(req.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookie+"="))?.slice(cookie.length+1)||"";let [exp,sig]=str.split(".");return !!exp&&!!sig&&/^\d{13}$/.test(exp)&&Number(exp)>Date.now()&&same(sig,sign(exp));}
+let staffInit;
+function staffReady(){
+ if(!staffInit)staffInit=(async()=>{
+  await db.unsafe("CREATE TABLE IF NOT EXISTS demo_staff (username text PRIMARY KEY, role text NOT NULL CHECK(role IN ('manager','cashier')), password_hash text NOT NULL, active boolean NOT NULL DEFAULT true)");
+  await db.unsafe("CREATE TABLE IF NOT EXISTS demo_staff_audit (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), actor text NOT NULL, role text NOT NULL, restaurant_id text NOT NULL, action text NOT NULL, detail jsonb NOT NULL)");
+  await db.unsafe("CREATE TABLE IF NOT EXISTS demo_save_requests (actor text NOT NULL, request_id text NOT NULL, digest text NOT NULL, version bigint NOT NULL, PRIMARY KEY(actor,request_id))");
+ })().catch(error=>{staffInit=null;throw error;});
+ return staffInit;
+}
+async function auth(req):Promise<StaffIdentity|null>{
+ const token=(req.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookie+"="))?.slice(cookie.length+1)||"";
+ const fields=token.split("."), exp=fields[0], sig=fields.at(-1);
+ if(!/^\d{13}$/.test(exp)||Number(exp)<=Date.now()||!sig||!same(sig,sign(fields.slice(0,-1).join("."))))return null;
+ if(fields.length===2)return {username:user,role:"owner"}; // Existing owner sessions.
+ if(fields.length!==4)return null;
+ const [,username,role]=fields;
+ if(role==="owner")return username===user?{username,role}:null;
+ if(role!=="cashier"&&role!=="manager")return null;
+ await staffReady();
+ const accounts=await db.unsafe("SELECT role FROM demo_staff WHERE username=$1 AND active",[username]);
+ return accounts[0]?.role===role?{username,role}:null;
+}
+async function loginIdentity(username, password):Promise<StaffIdentity|null>{
+ if(typeof username!=="string"||typeof password!=="string"||password.length>128)return null;
+ if(checkLogin(username,password))return {username:user,role:"owner"};
+ if(!/^[a-z0-9_-]{3,40}$/.test(username))return null;
+ await staffReady();
+ const [account]=await db.unsafe("SELECT role,password_hash FROM demo_staff WHERE username=$1 AND active",[username]);
+ if(!account)return null;
+ const [accountSalt,accountHash]=account.password_hash.split(":");
+ return same(scryptSync(password,Buffer.from(accountSalt,"hex"),32).toString("hex"),accountHash)
+  ?{username,role:account.role}:null;
+}
 function origin(req){try{return new URL(req.headers.get("origin")||"").host===(req.headers.get("host")||new URL(req.url).host)}catch{return false;}}
 function res(body,status=200,extra={}){return new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store",...extra}})}
 
@@ -230,21 +274,62 @@ const ownerReset=createOwnerResetController({db,ready,photosReady,checkOwnerPass
 const failures=new Map();
 Bun.serve({port:Number(Bun.env.PORT||3000),async fetch(req,server){
  const path=new URL(req.url).pathname;
- if(path==="/health"){try{await ready();await db.unsafe("SELECT 1");return res({ok:true,database:true});}catch(e){console.error("Health DB",e.message);return res({ok:false,database:false},503)}}
- if(path==="/"&&req.method==="GET")return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}});
+ if(req.method==="GET"&&desktopAssets.has(path)){
+  return new Response(Bun.file(new URL("./client"+path,import.meta.url)),{
+   headers:{"content-type":desktopAssets.get(path),"cache-control":"no-cache","x-content-type-options":"nosniff"},
+  });
+ }
+ if(path==="/health"){try{await ready();await staffReady();await db.unsafe("SELECT 1 FROM demo_staff LIMIT 1");return res({ok:true,database:true});}catch(e){console.error("Health DB",e.message);return res({ok:false,database:false},503)}}
+ if(path==="/"&&req.method==="GET")return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}});
  if(!path.startsWith("/api/"))return res({error:"Not found"},404);
- if(path==="/api/session"&&req.method==="GET")return auth(req)?res({authenticated:true}):res({authenticated:false},401);
+
  if(path==="/api/login"&&req.method==="POST"){
   if(!origin(req))return res({error:"Origin rejected"},403);
   const ip=req.headers.get("x-real-ip")||"shared",f=failures.get(ip)||{n:0,t:Date.now()};
   if(Date.now()-f.t>900000){f.n=0;f.t=Date.now()}
   if(f.n>=8)return res({error:"Too many attempts. Try later."},429);
   let b;try{b=await req.json()}catch{return res({error:"Invalid JSON"},400)}
-  if(!checkLogin(b.username,b.password)){f.n++;failures.set(ip,f);return res({error:"Incorrect username or password"},401);}
-  failures.delete(ip);const exp=String(Date.now()+604800000),token=exp+"."+sign(exp);
-  return res({authenticated:true},200,{"set-cookie":cookie+"="+token+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=604800"});
+  let actor;
+  try{actor=await loginIdentity(b?.username,b?.password);}catch(error){return res({error:"Sign-in unavailable"},503);}
+  if(!actor){f.n++;failures.set(ip,f);return res({error:"Incorrect username or password"},401);}
+  failures.delete(ip);
+  const exp=String(Date.now()+604800000);
+  const claims=actor.role==="owner"?exp:[exp,actor.username,actor.role].join(".");
+  return res({authenticated:true,...actor},200,{"set-cookie":cookie+"="+claims+"."+sign(claims)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=604800"});
  }
- if(!auth(req))return res({error:"Authentication required"},401);
+ let actor:StaffIdentity|null;
+ try{actor=await auth(req);}catch(error){return res({error:"Session unavailable"},503);}
+ if(path==="/api/session"&&req.method==="GET")return actor?res({authenticated:true,...actor}):res({authenticated:false},401);
+ if(!actor)return res({error:"Authentication required"},401);
+ const ownerOnly=(path.startsWith("/api/owner/")&&path!=="/api/owner/status")||path==="/api/restaurants/delete"||path==="/api/staff/accounts";
+ const cashierAllowed=path==="/api/state"||path==="/api/logout";
+ if((ownerOnly&&actor.role!=="owner")||(actor.role==="cashier"&&!cashierAllowed))return res({error:"This action requires a higher staff role"},403);
+ if(path==="/api/staff/accounts"){
+  try{
+   await staffReady();
+   if(req.method==="GET")return res({accounts:await db.unsafe("SELECT username,role,active FROM demo_staff ORDER BY username")});
+   if(req.method!=="POST")return res({error:"Method not allowed"},405);
+   if(!origin(req))return res({error:"Origin rejected"},403);
+   const raw=await req.text();if(raw.length>2000)return res({error:"Request too large"},413);
+   let input;try{input=JSON.parse(raw)}catch{return res({error:"Invalid JSON"},400);}
+   const username=input?.username;
+   if(typeof username!=="string"||!/^[a-z0-9_-]{3,40}$/.test(username)||username===user.toLowerCase())return res({error:"Use a unique lowercase username (3–40 letters, numbers, - or _)"},422);
+   if(input.active===false){
+    await db.unsafe("UPDATE demo_staff SET active=false WHERE username=$1",[username]);
+    return res({ok:true});
+   }
+   if(!["cashier","manager"].includes(input.role)||typeof input.password!=="string"||input.password.length<12||input.password.length>128)return res({error:"Select a role and enter a password of 12–128 characters"},422);
+   const accountSalt=randomBytes(16),passwordHash=accountSalt.toString("hex")+":"+scryptSync(input.password,accountSalt,32).toString("hex");
+   const saved=await db.unsafe("INSERT INTO demo_staff(username,role,password_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING username",[username,input.role,passwordHash]);
+   return saved.length?res({ok:true},201):res({error:"That username already exists"},409);
+  }catch(error){return res({error:"Could not update staff accounts"},503);}
+ }
+ if(path==="/api/staff/audit"&&req.method==="GET"){
+  try{
+   await staffReady();
+   return res({events:await db.unsafe("SELECT at,actor,role,restaurant_id,action,detail FROM demo_staff_audit ORDER BY id DESC LIMIT 200")});
+  }catch(error){return res({error:"Audit history unavailable"},503);}
+ }
  if(path==="/api/ai/chat"&&req.method==="POST"){
   const requestOrigin=req.headers.get("origin");
   const sameOriginFetch=(!requestOrigin||requestOrigin==="null")&&req.headers.get("sec-fetch-site")==="same-origin";
@@ -296,7 +381,20 @@ Bun.serve({port:Number(Bun.env.PORT||3000),async fetch(req,server){
    return res({ok:true});
   }catch(err){console.error("Payroll photo save:",err.message);return res({error:"Could not store employee photo"},503);}
  }
- if(path==="/api/state"&&req.method==="GET"){try{await ready();await runAutomaticDayEnd();const rows=await db.unsafe("SELECT version,payload::text AS payload FROM demo_snapshots WHERE account_key='owner'");const security=await ownerReset.status();return res({...rows.length?{version:Number(rows[0].version),state:parseRestaurantSnapshot(rows[0].payload)}:{version:0,state:null},resetGeneration:security.resetGeneration,deletedRestaurants:security.deletedRestaurants})}catch(e){console.error("read",e.message);return res({error:"Database unavailable"},503)}}
+ if(path==="/api/state"&&req.method==="GET"){
+  try{
+   await ready();
+   const since=new URL(req.url).searchParams.get("since");
+   if(since!==null&&/^\d+$/.test(since)){
+    const [latest]=await db.unsafe("SELECT version FROM demo_snapshots WHERE account_key='owner'");
+    if(latest&&Number(since)===Number(latest.version))return res({version:Number(latest.version),unchanged:true});
+   }
+   await runAutomaticDayEnd();
+   const rows=await db.unsafe("SELECT version,payload::text AS payload FROM demo_snapshots WHERE account_key='owner'");
+   const security=await ownerReset.status();
+   return res({...rows.length?{version:Number(rows[0].version),state:stateForStaff(parseRestaurantSnapshot(rows[0].payload),actor.role)}:{version:0,state:null},resetGeneration:security.resetGeneration,deletedRestaurants:security.deletedRestaurants});
+  }catch(e){console.error("read",e.message);return res({error:"Database unavailable"},503);}
+ }
  if(path==="/api/state"&&req.method==="PUT"){
   if(!origin(req))return res({error:"Origin rejected"},403);
   const text=await req.text();if(text.length>2500000)return res({error:"Payload too large"},413);
@@ -306,9 +404,57 @@ Bun.serve({port:Number(Bun.env.PORT||3000),async fetch(req,server){
   normalizeRestaurantNames(state);
   try{const status=await ownerReset.status();
    if(status.deletedRestaurants.some(item=>state.restaurants.some(r=>r.id===item.id)))return res({error:"Backup contains a permanently deleted restaurant. It cannot be restored.",code:"RESTAURANT_DELETED"},410);
-   await ready();await runAutomaticDayEnd();let rows;if(v===0)rows=await db.unsafe("INSERT INTO demo_snapshots(account_key,version,payload) VALUES('owner',1,$1::jsonb) ON CONFLICT DO NOTHING RETURNING version",[JSON.stringify(state)]);
-  else rows=await db.unsafe("UPDATE demo_snapshots SET payload=$1::jsonb,version=version+1,updated_at=now() WHERE account_key='owner' AND version=$2 RETURNING version",[JSON.stringify(state),v]);
-  return rows.length?res({ok:true,version:Number(rows[0].version)}):res({error:"Concurrent update detected. Reload cloud data.",code:"VERSION_CONFLICT"},409)
+   const requestId=b.requestId;
+   if(requestId!==undefined&&(typeof requestId!=="string"||!/^[a-f0-9-]{36}$/.test(requestId)))return res({error:"Invalid request identifier"},422);
+   const checkoutId=b.checkoutId;
+   if(checkoutId!==undefined&&(typeof checkoutId!=="string"||!/^[a-z0-9-]{1,65}$/i.test(checkoutId)))return res({error:"Invalid checkout identifier"},422);
+   const digest=requestId?createHash("sha256").update(text).digest("hex"):"";
+   await ready();await staffReady();await runAutomaticDayEnd();
+   return await db.begin(async tx=>{
+    // One lock per workspace keeps idempotency, bill validation, and audit with the snapshot write.
+    await tx.unsafe("SELECT pg_advisory_xact_lock(741621901)");
+    const [current]=await tx.unsafe("SELECT version,payload::text AS payload FROM demo_snapshots WHERE account_key='owner' FOR UPDATE");
+    const version=Number(current?.version||0);
+    const before=current?parseRestaurantSnapshot(current.payload):null;
+    if(b.resetGeneration!==undefined){
+     const [security]=await tx.unsafe("SELECT reset_generation FROM demo_owner_security WHERE account_key='owner'");
+     if(b.resetGeneration!==Number(security?.reset_generation||0))return res({error:"The workspace was reset. This register's copy was retained.",code:"WORKSPACE_RESET"},409);
+    }
+    if(requestId){
+     const [saved]=await tx.unsafe("SELECT digest,version FROM demo_save_requests WHERE actor=$1 AND request_id=$2",[actor.username,requestId]);
+     if(saved){
+      if(saved.digest!==digest)return res({error:"Save identifier already used for different data"},422);
+      if(checkoutId&&!before?.bills.some(bill=>bill.id===checkoutId&&bill.status==="paid")){
+       return res({error:"This invoice no longer exists as a completed bill. Refresh the register.",code:"ORDER_CHANGED"},409);
+      }
+      return res({ok:true,version:Number(saved.version),replayed:true});
+     }
+    }
+    if(v!==version)return res({error:"Concurrent update detected. Reload cloud data.",code:"VERSION_CONFLICT"},409);
+    if(actor.role==="manager"&&(!before||!preservesManagerHistory(before,state))){
+     return res({error:"Only the owner can replace restaurant or billing history."},403);
+    }
+    const offline=b.offline===true;
+    if(offline&&before){
+     const allowed=stateForStaff(before,"cashier");
+     for(const key of ["orders","bills","openDays","invoiceCounters","seq"])allowed[key]=state[key];
+     state=allowed;
+    }
+    if(actor.role==="cashier"||offline){
+     state=before&&cashierUpdate(before,state,offline);
+     if(!state)return res({error:"This change requires a manager"},403);
+    }
+    if(!validateCheckout(before,state,offline))return res({error:"This order was already completed or is no longer open.",code:"ORDER_CHANGED"},409);
+    if(current)await tx.unsafe("UPDATE demo_snapshots SET payload=$1::jsonb,version=$2,updated_at=now() WHERE account_key='owner'",[JSON.stringify(state),v+1]);
+    else await tx.unsafe("INSERT INTO demo_snapshots(account_key,version,payload) VALUES('owner',1,$1::jsonb)",[JSON.stringify(state)]);
+    const events=staffEvents(before,state).map(({restaurantId,action,detail})=>({restaurant_id:restaurantId,action,detail}));
+    if(events.length)await tx.unsafe(
+     "INSERT INTO demo_staff_audit(actor,role,restaurant_id,action,detail) SELECT $1,$2,event.restaurant_id,event.action,event.detail FROM jsonb_to_recordset($3::text::jsonb) AS event(restaurant_id text,action text,detail jsonb)",
+     [actor.username,actor.role,JSON.stringify(events)]);
+    if(requestId)await tx.unsafe("INSERT INTO demo_save_requests(actor,request_id,digest,version) VALUES($1,$2,$3,$4)",[actor.username,requestId,digest,v+1]);
+    return res({ok:true,version:v+1});
+   });
+
   }catch(e){console.error("write",e.message);return res({error:"Database save failed"},503)}
  }
  return res({error:"Not found"},404);

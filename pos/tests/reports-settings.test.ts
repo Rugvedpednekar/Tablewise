@@ -28,7 +28,7 @@ function mountReportsSettings(){
 }
 
 test("Reports is absent from Workspace navigation but still has a route under Settings",()=>{
- expect(html).toContain('filter(function(k){return k!=="reports";})');
+ expect(html).toContain('filter(function(k){return k!=="reports"&&canUseRoute(k);})');
  expect(html).toContain('tab==="reports"&&k==="settings"');
  expect(html).toContain("Workspace / Settings / Reports");
  expect(server).toContain("./client/reports-settings.js");

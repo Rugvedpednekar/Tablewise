@@ -64,5 +64,5 @@ test("After automatic day-end, the next bill proceeds on the new day without a w
 
 test("The cloud API decodes a historical JSONB string before attempting automatic day-end",()=>{
  expect(server).toContain("const current=rows[0],state=parseRestaurantSnapshot(current.payload)");
- expect(server).toContain("state:parseRestaurantSnapshot(rows[0].payload)");
+ expect(server).toContain("state:stateForStaff(parseRestaurantSnapshot(rows[0].payload),actor.role)");
 });

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101b22"><title>Tablewise — Restaurant Management</title>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101b22"><title>Tablewise — Restaurant Management</title><link rel="manifest" href="/desktop-manifest.json">
 <script id="tablewise-appearance">
 (function(){
  var key="tablewise-theme";
@@ -124,7 +124,9 @@ window.addEventListener("error",function(ev){
   message.style.color="#a33b2b";
  }
 });
-var KEY="tablewise-cloud-v1";
+var KEY="tablewise-cloud-v1",staffRole="owner",staffUsername="";
+function cashierOnly(){return staffRole==="cashier";}
+function canUseRoute(route){return (!cashierOnly()&&!cloudOffline)||["dashboard","pos","bills","settings"].includes(route);}
 var icons={dashboard:"▦",pos:"▣",menu:"☷",bills:"▤",reports:"▥",payroll:"₹",ai:"✦",settings:"⚙"};
 var navnames={dashboard:"Overview",pos:"New Bill",menu:"Menu Management",bills:"Bill History",reports:"Reports & Day-End",payroll:"Payroll",ai:"AI",settings:"Settings & Backup"};
 var samples=[];
@@ -195,7 +197,7 @@ async function promptItem(id){
 
 async function promptEmployee(){}
 document.getElementById("restaurant").addEventListener("change",function(x){selected=x.target.value;cart=[];query="";category="All";reportAll=false;draw();});
-document.getElementById("restore").addEventListener("change",function(evt){var f=evt.target.files[0];if(!f)return;f.text().then(async function(t){try{var p=JSON.parse(t);if(!valid(p))throw Error("Invalid or incompatible backup format");if(window.twRestoreRejectsPermanentlyDeletedRestaurant&&window.twRestoreRejectsPermanentlyDeletedRestaurant(p))throw Error("Backup includes a permanently deleted restaurant and cannot be restored.");if(!await uxConfirm("This will replace ALL demo data across the current restaurants. Export the current data first. Continue?"))return;var old=JSON.stringify(data);data=p;if(!persist()){data=JSON.parse(old);return;}selected=(data.restaurants.find(function(r){return r.active!==false;})||data.restaurants[0]).id;cart=[];draw();showToast("Backup restored.");}catch(err){uxAlert("Restore rejected: "+err.message);}finally{evt.target.value="";}});});
+document.getElementById("restore").addEventListener("change",function(evt){var f=evt.target.files[0];if(!f)return;if(staffRole!=="owner"){evt.target.value="";showToast("Only the owner can restore a backup.");return;}f.text().then(async function(t){try{var p=JSON.parse(t);if(!valid(p))throw Error("Invalid or incompatible backup format");if(window.twRestoreRejectsPermanentlyDeletedRestaurant&&window.twRestoreRejectsPermanentlyDeletedRestaurant(p))throw Error("Backup includes a permanently deleted restaurant and cannot be restored.");if(!await uxConfirm("This will replace ALL demo data across the current restaurants. Export the current data first. Continue?"))return;var old=JSON.stringify(data);data=p;if(!persist()){data=JSON.parse(old);return;}selected=(data.restaurants.find(function(r){return r.active!==false;})||data.restaurants[0]).id;cart=[];draw();showToast("Backup restored.");}catch(err){uxAlert("Restore rejected: "+err.message);}finally{evt.target.value="";}});});
 document.addEventListener("input",function(evt){if(evt.target.id==="itemSearch"){var p=evt.target.selectionStart;query=evt.target.value;draw();var box=document.getElementById("itemSearch");if(box){box.focus();box.setSelectionRange(p,p);}}});
 document.addEventListener("change",async function(evt){if(evt.target.id==="payment")payment=evt.target.value;});
 document.addEventListener("click",async function(evt){var b=evt.target.closest("button");if(!b)return;var route=b.getAttribute("data-route"),add=b.getAttribute("data-add"),cat=b.getAttribute("data-cat"),t=b.getAttribute("data-type"),idx=b.getAttribute("data-qty"),a=b.getAttribute("data-action"),id=b.getAttribute("data-id");if(route){tab=route;draw();scrollTo(0,0);return;}if(cat!==null){category=cat;draw();return;}if(t){type=t;draw();return;}if(add){var m=(data.menus[selected]||[]).find(function(x){return x.id===add});if(!m||closed(selected,today()))return;var line=cart.find(function(x){return x.id===m.id;});if(line)line.qty++;else cart.push({id:m.id,name:m.name,code:m.code,price:m.price,qty:1});draw();return;}if(idx!==null){var i=Number(idx),q=Number(b.getAttribute("data-change"));if(cart[i]){cart[i].qty+=q;if(cart[i].qty<=0)cart.splice(i,1);}draw();return;}if(a==="clearcart"){cart=[];draw();}if(a==="savebill")saveBill();if(a==="newitem")promptItem(null);if(a==="edititem")promptItem(id);if(a==="toggleitem"){var m2=(data.menus[selected]||[]).find(function(x){return x.id===id;});if(m2){m2.active=!m2.active;persist();draw();}}if(a==="print"){var bill=data.bills.find(function(x){return x.id===id});if(bill)printBill(bill);}if(a==="cancel"){var bill2=data.bills.find(function(x){return x.id===id});if(!bill2||bill2.status!=="paid"||closed(bill2.restaurantId,bill2.day))return;var reason=await uxPrompt("Cancellation reason (required):");if(!reason||!reason.trim())return;var old=JSON.stringify(data);bill2.status="cancelled";bill2.cancelReason=reason.trim().slice(0,240);bill2.cancelledAt=new Date().toISOString();if(!persist()){data=JSON.parse(old);return;}draw();showToast("Bill cancelled and preserved in records.");}if(a==="close")closeDay();if(a==="exportcsv")csv();if(a==="newemployee")promptEmployee();if(a==="backup")backup();if(a==="restore")document.getElementById("restore").click();if(a==="rename"){var r=data.restaurants.find(function(x){return x.id===id});if(r){var n=await uxPrompt("Restaurant name",r.name);if(n&&n.trim()){r.name=n.trim().slice(0,80);persist();draw();}}}if(a==="reset"){if(await uxConfirm("Delete all browser DEMO data? Make a backup first.")&&await uxConfirm("Final confirmation: reset every restaurant, bill, closing and menu?")){data=initial();selected="r1";cart=[];persist();draw();showToast("Demo data reset.");}}if(b.hasAttribute("data-scope")){reportAll=b.getAttribute("data-scope")==="all";draw();}});
@@ -293,10 +295,11 @@ function sectionChoices(){return sectionList().map(function(s){return{value:s.id
 function formatTax(x){return((x||0)/100).toFixed(2)+"%";}
 var oldDraw=draw;
 draw=function(){
+ if(!canUseRoute(tab))tab="dashboard";
  ensureReferenceModel();
  document.title="Tablewise · "+(navnames[tab]||tab);
- document.getElementById("nav").innerHTML=Object.keys(navnames).filter(function(k){return k!=="reports";}).map(function(k){
-  var active=tab===k||(tab==="reports"&&k==="settings"),label=e(navnames[k]);
+ document.getElementById("nav").innerHTML=Object.keys(navnames).filter(function(k){return k!=="reports"&&canUseRoute(k);}).map(function(k){
+  var active=tab===k||(tab==="reports"&&k==="settings"),label=e(cashierOnly()&&k==="settings"?"Account":navnames[k]);
   return '<button class="nav'+(active?' on':'')+'" data-route="'+e(k)+'" aria-label="'+label+'"'+(active?' aria-current="page"':'')+'><span aria-hidden="true">'+(icons[k]||"◫")+'</span><span class="navtext">'+label+'</span></button>';
  }).join("");
  document.getElementById("restaurant").innerHTML=data.restaurants.filter(function(r){return r.active!==false;}).map(function(r){return'<option value="'+e(r.id)+'" '+(selected===r.id?"selected":"")+'>'+e(r.name)+'</option>';}).join("");
@@ -307,7 +310,7 @@ draw=function(){
  if(tab==="ai"){
   var chat=aiChatView();
   if(content.firstElementChild!==chat)content.replaceChildren(chat);
- }else content.innerHTML=(pages[tab]||dashboard)();
+ }else content.innerHTML=tab==="settings"&&(cashierOnly()||cloudOffline)?header("Account","Current staff session.")+staffAccountView()+twDesktopView():(pages[tab]||dashboard)();
 };
 var oldPos=pos;
 pos=function(){
@@ -354,7 +357,7 @@ function sectionsView(){
 }
 function floorView(){}
 function renderAdvancedBill(b){
- return '<tr><td><strong>'+e(pretty(b.businessDate||b.day))+'</strong><div class="sub">'+e((b.time||"").slice(11,16))+'</div></td><td>'+e(b.sectionName||b.type)+'</td><td><strong>'+money(b.total)+'</strong></td><td>'+statusPill(b)+'</td><td><button class="btn small" data-ad="print" data-id="'+e(b.id)+'">Print</button> '+(b.status==="paid"&&!isLockedBill(b)?'<button class="btn small danger" data-ad="cancel" data-id="'+e(b.id)+'">Cancel</button>':"")+'</td></tr>';
+ return '<tr><td><strong>'+e(pretty(b.businessDate||b.day))+'</strong><div class="sub">'+e((b.time||"").slice(11,16))+'</div></td><td>'+e(b.sectionName||b.type)+'</td><td><strong>'+money(b.total)+'</strong></td><td>'+statusPill(b)+'</td><td><button class="btn small" data-ad="print" data-id="'+e(b.id)+'">Reprint</button> '+(!cashierOnly()&&b.status==="paid"&&!isLockedBill(b)?'<button class="btn small danger" data-ad="cancel" data-id="'+e(b.id)+'">Cancel</button>':"")+'</td></tr>';
 }
 smallTable=function(bs,limit){
  var rows=bs.slice().sort(function(a,b){return b.time.localeCompare(a.time)}).slice(0,limit||100);
@@ -396,6 +399,7 @@ bills=function(){
 reports=function(){return header("Reports","Select a report to view saved sales.");};
 
 closeDay=async function(){
+ if(cloudOffline)throw Error("Connect before closing the business day.");
  var day=getOpenDay(false);if(!day)throw Error("No open business day");
  var pending=data.orders.filter(function(x){return x.restaurantId===selected&&x.status==="open";});if(pending.length)throw Error("Close or void "+pending.length+" open order(s) first.");
  var b=data.bills.filter(function(x){return x.restaurantId===selected&&x.businessDayId===day.id;}),s=stats(b);
@@ -455,8 +459,9 @@ document.addEventListener("click",async function(evt){
   if(a==="clear"){if(cart.length&&!await uxConfirm("Discard the current unsaved cart?"))return;cart=[];activeOrderId="";draw();return;}
   if(a==="hold"){newOrder();return;}
   if(a==="save"){saveBill();return;}
-  if(a==="print"){var pp=data.bills.find(function(x){return x.id===id;});if(pp)printBill(pp);return;}
+  if(a==="print"){var pp=data.bills.find(function(x){return x.id===id;});if(pp){if(!twReceiptCanPrint(pp))return showToast("Wait for cloud confirmation before printing this bill.");printBill(pp);}return;}
   if(a==="cancel"){
+   if(cashierOnly()||cloudOffline)throw Error("A manager must be online to cancel bills.");
    var inv=data.bills.find(function(x){return x.id===id;});if(!inv||inv.status!=="paid")throw Error("Bill already cancelled or unavailable");
    if(isLockedBill(inv))throw Error("Bills cannot be cancelled after day-end closing.");
    var why=await uxPrompt("Enter cancellation reason (minimum 5 characters):");if(why===null)return;if(why.trim().length<5)throw Error("A clear reason is required.");
@@ -469,6 +474,7 @@ document.addEventListener("click",async function(evt){
    sectionId=o.sectionId;tableId=o.tableId||"";cart=JSON.parse(JSON.stringify(o.cart));activeOrderId=o.id;tab="pos";draw();return;
   }
   if(a==="voidorder"){
+   if(cashierOnly()||cloudOffline)throw Error("A manager must be online to void orders.");
    var o2=data.orders.find(function(x){return x.id===id&&x.restaurantId===selected&&x.status==="open";});if(!o2)return;
    var why2=await uxPrompt("Reason for voiding this open order:");if(!why2||why2.trim().length<3)return;
    if(!await uxConfirm("Void open order "+o2.label+"?"))return;
@@ -581,52 +587,311 @@ newInvoiceNumber=function(day){
 };
 
 
-var basePersistCloud=persist,cloudVersion=0,cloudReady=false,cloudBusy=false,cloudPending=false,cloudConflict=false;
-function cloudStatus(msg,fail){var x=document.getElementById("cloudStatus");x.textContent=msg;x.classList.toggle("error",!!fail);}
+var basePersistCloud=persist,cloudVersion=0,cloudReady=false,cloudBusy=false,cloudPending=false,cloudConflict=false,cloudInFlight=null,cashierBaseline=null;
+var cloudGeneration=0,cloudOffline=false,cloudOfflineBatch=false,cloudDirty=false,cloudRefreshBusy=false,cloudRetryAfter=0,cloudBase=null,cloudWorkspaceRevision=null;
+function twWorkspaceKey(){return KEY+":desktop-draft";}
+function twStoreWorkspace(dirty,preparedState){
+ if(!twOwnOfflineProfile()&&!twReadLocal(twWorkspaceKey())?.dirty)return true;
+ try{
+  var key=twWorkspaceKey(),existing=twReadLocal(key);
+  if(existing?.dirty&&existing.revision!==cloudWorkspaceRevision){
+   showToast("Another window has pending work on this register. Use that window to finish syncing.");return false;
+  }
+  var revision=crypto.randomUUID();
+  localStorage.setItem(key,JSON.stringify({version:cloudVersion,state:preparedState||data,dirty:dirty,
+   offlineBatch:cloudOfflineBatch,flight:cloudInFlight,pending:cloudPending,base:cloudBase,revision:revision,generation:cloudGeneration}));
+  cloudWorkspaceRevision=revision;
+  return true;
+ }catch(error){showToast("Register storage is full. This change could not be saved for offline use.");return false;}
+}
+function twRestoreWorkspace(record){
+ cloudWorkspaceRevision=record.revision;cloudVersion=record.version;cloudGeneration=record.generation??cloudGeneration;data=record.state;cloudDirty=record.dirty;
+ cloudBase=record.base||null;cloudOfflineBatch=!!record.offlineBatch;cloudInFlight=record.flight||null;cloudPending=!!record.pending||(!record.flight&&record.dirty);
+}
+function twConnectionLost(){
+ var changed=!cloudOffline;
+ cloudOffline=true;cloudRetryAfter=Date.now()+10000;
+ cloudStatus(twOwnOfflineProfile()?(cloudDirty?"Saved on this register · waiting to sync":"Offline · register ready"):"Offline · retry sync",true);
+ if(changed&&(tab==="settings"||!canUseRoute(tab)))draw();
+}
+function snapshotRequest(state,checkoutId){
+ if(cashierOnly()&&!cloudOfflineBatch){
+  var authorized=Object.assign({},cashierBaseline);
+  ["orders","bills","openDays","invoiceCounters","seq"].forEach(function(key){authorized[key]=state[key];});
+  state=authorized;
+ }
+ return JSON.stringify({version:cloudVersion,state:state,requestId:crypto.randomUUID(),offline:cloudOfflineBatch,checkoutId:checkoutId,billing:tab==="pos",resetGeneration:cloudGeneration});
+}
+function putSnapshot(body){
+ return cloudReq("/api/state",{method:"PUT",headers:{"content-type":"application/json"},body:body,signal:AbortSignal.timeout(6500)});
+}
+function twReceiptPending(bill){
+ return !!(cloudDirty&&bill.checkoutOrderId&&!cloudBase?.bills.includes(bill.id));
+}
+function twReceiptCanPrint(bill){
+ return !twReceiptPending(bill)||String(bill.number).startsWith("OFF-");
+}
+async function twCommitCheckout(candidate,request,done){
+ if(cloudBusy&&!cloudOffline)return;
+ var registered=twOwnOfflineProfile();
+ if(!cloudOffline||(!registered&&navigator.onLine!==false)){
+  if(registered){
+   // A browser or power failure after sending must never lose the exact request.
+   cloudInFlight=request;
+   if(!twStoreWorkspace(true,candidate)){
+    cloudInFlight=null;done(false,"Could not save the checkout request to this register.",true);return;
+   }
+  }
+  cloudBusy=true;cloudStatus("Confirming bill…");
+  var result;
+  try{result=await putSnapshot(request);}
+  catch(error){result=null;}
+  cloudBusy=false;
+  if(result&&result.ok){
+   cloudVersion=result.body.version;data=candidate;cloudBase=twOfflineReconcile.capture(data);
+   cloudInFlight=null;cloudDirty=false;basePersistCloud();twStoreWorkspace(false);
+   cloudStatus("Cloud synced ✓");done(true);return;
+  }
+  if(result&&result.status<500){
+   cloudInFlight=null;twStoreWorkspace(false);
+   cloudConflict=result.status===409;cloudStatus(cloudConflict?"Order changed · reload":"Bill not saved",true);
+   done(false,result.body.error||"The bill was not saved.",false);return;
+  }
+  twConnectionLost();
+  if(registered){
+   data=candidate;cloudDirty=true;
+   cloudStatus("Bill awaiting cloud confirmation",true);
+   done(true,"",false,true,true);return;
+  }
+ }
+ if(!registered){
+  cloudStatus("Bill unconfirmed · retry",true);
+  done(false,"The bill has not been confirmed. Retry Print to check the same bill.",true);return;
+ }
+ var previous=data,wasDirty=cloudDirty,wasBatch=cloudOfflineBatch,wasPending=cloudPending;
+ data=candidate;cloudDirty=true;cloudOfflineBatch=true;
+ cloudPending=true;
+ if(!twStoreWorkspace(true)){
+  data=previous;cloudDirty=wasDirty;cloudOfflineBatch=wasBatch;cloudPending=wasPending;
+  done(false,"Could not save this bill to the register.",true);return;
+ }
+ cloudStatus("Saved on this register · waiting to sync",true);done(true,"",false,true);
+}
+function cloudStatus(msg,fail){var x=document.getElementById("cloudStatus"),orderStatus=document.getElementById("kb-save-status");x.textContent=msg;x.classList.toggle("error",!!fail);if(orderStatus)orderStatus.textContent=msg;}
 function cloudGate(msg,login){document.getElementById("cloudGate").classList.remove("hidden");document.getElementById("cloudMessage").textContent=msg;document.getElementById("cloudForm").style.display=login?"block":"none";}
 function cloudUngate(){document.getElementById("cloudGate").classList.add("hidden");}
 async function cloudReq(path,opt){var r=await fetch(path,Object.assign({cache:"no-store",credentials:"same-origin"},opt||{}));var b={};try{b=await r.json();}catch(e){}return{ok:r.ok,status:r.status,body:b};}
 async function uploadCloud(){
- if(cloudBusy||!cloudReady||cloudConflict)return;cloudBusy=true;
- try{do{cloudPending=false;cloudStatus("Saving…");var snapshot=JSON.stringify(data);
- var r=await cloudReq("/api/state",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({version:cloudVersion,state:JSON.parse(snapshot)})});
- if(r.ok){cloudVersion=r.body.version;cloudStatus("Cloud synced ✓");}
- else if(r.status===409){cloudConflict=true;cloudStatus("Sync conflict ⚠",true);uxAlert("Another device changed the demo database. Download a JSON backup before reloading cloud data. Local changes were not uploaded.");break;}
- else{cloudStatus("Sync failed ⚠",true);showToast("Browser draft saved, but cloud synchronization failed.");break;}
- }while(cloudPending);}catch(err){cloudStatus("Offline ⚠",true);showToast("Cloud save failed. Local draft retained.");}
+ if(cloudBusy||!cloudReady||cloudConflict||(!cloudPending&&!cloudInFlight))return;
+ cloudBusy=true;
+ var rebased=false;
+ try{
+  do{
+   if(!cloudInFlight){cloudInFlight=snapshotRequest(data);cloudPending=false;}
+   if(!twStoreWorkspace(true)){
+    cloudInFlight=null;cloudPending=true;break;
+   }
+   cloudStatus("Syncing register…");
+   var sent=cloudInFlight,r=await putSnapshot(sent);
+   if(r.ok){
+    var wasOffline=cloudOffline;
+    cloudVersion=r.body.version;cloudBase=twOfflineReconcile.capture(JSON.parse(sent).state);
+    cloudInFlight=null;cloudOffline=false;cloudDirty=cloudPending;
+    if(!cloudDirty)cloudOfflineBatch=false;
+    twStoreWorkspace(cloudDirty);cloudStatus("Cloud synced ✓");
+    if(wasOffline&&tab!=="pos")draw();
+   }else if(r.status>=500){twConnectionLost();break;}
+   else if(r.status===401){
+    twRevokeOfflineAccess();cloudOffline=true;cloudStatus("Sign in to sync this register",true);cloudGate("Sign in again to sync the bills saved on this register.",true);break;
+   }else{
+    var failedRequest=JSON.parse(sent);
+    if(!rebased&&cloudBase&&(failedRequest.offline||failedRequest.checkoutId||(cloudOfflineBatch&&failedRequest.billing))&&r.body.code==="VERSION_CONFLICT"){
+     rebased=true;
+     var latest=await cloudReq("/api/state",{signal:AbortSignal.timeout(5000)});
+     if(latest.ok&&(latest.body.resetGeneration||0)===cloudGeneration&&valid(latest.body.state)){
+      var editing=tab==="pos"&&document.getElementById("twkb")&&activeOrderId;
+       var newest=editing&&(latest.body.state.orders||[]).find(function(order){return order.id===activeOrderId;});
+       var editorChanged=editing&&cloudBase.orders[activeOrderId]!==twOfflineReconcile.orderStamp(newest);
+       var draft=data;
+       if(failedRequest.checkoutId&&!failedRequest.offline){
+        var waiting=(data.bills||[]).find(function(bill){return bill.id===failedRequest.checkoutId;});
+        if(waiting&&waiting.discount===0){
+         // A stale request was rejected before writing. No receipt was printed.
+         draft={...data,bills:data.bills.map(function(bill){
+          return bill.id===waiting.id?{...bill,number:twCheckoutNumber(),originalNumber:bill.number}:bill;
+         })};
+        }
+       }
+       var merged=editorChanged?null:twOfflineReconcile.merge(cloudBase,draft,latest.body.state);
+      if(merged){
+       var former=[data,cloudVersion,cloudBase,cloudInFlight,cloudPending,cloudOfflineBatch,cashierBaseline];
+       data=merged;cloudVersion=latest.body.version;cloudBase=twOfflineReconcile.capture(latest.body.state);
+       if(cashierOnly())cashierBaseline=structuredClone(latest.body.state);
+       cloudInFlight=null;cloudPending=true;cloudOfflineBatch=true;
+       if(twStoreWorkspace(true)){if(!document.getElementById("twkb"))draw();continue;}
+       [data,cloudVersion,cloudBase,cloudInFlight,cloudPending,cloudOfflineBatch,cashierBaseline]=former;
+      }
+     }
+    }
+    cloudConflict=true;cloudStatus("Sync conflict · local data kept",true);
+    showToast(r.body.error||"This register has changes that could not be merged. Its local bills are still available.");
+    break;
+   }
+  }while(cloudPending);
+ }catch(err){twConnectionLost();}
  finally{cloudBusy=false;}
 }
-persist=function(){var ok=basePersistCloud();if(ok&&cloudReady&&!cloudConflict){cloudPending=true;uploadCloud();}return ok;};
-async function cloudLoad(){
+persist=function(){
+ if(cloudOffline&&tab!=="pos"){
+  showToast("Connect before changing settings or records outside billing.");return false;
+ }
+ var previous=[cloudPending,cloudDirty,cloudOfflineBatch];
+ if(cloudReady){cloudPending=true;cloudDirty=true;if(cloudOffline)cloudOfflineBatch=true;}
+ var ok=twOwnOfflineProfile()?twStoreWorkspace(cloudDirty):basePersistCloud();
+ if(!ok){[cloudPending,cloudDirty,cloudOfflineBatch]=previous;return false;}
+ if(cloudReady&&!cloudConflict&&!cloudOffline)uploadCloud();
+ else if(cloudOffline)cloudStatus("Saved on this register · waiting to sync",true);
+ return true;
+};
+async function cloudLoad(discardDraft){
  cloudGate("Loading synchronized restaurant data…",false);
- var r=await cloudReq("/api/state");if(!r.ok)throw Error(r.body.error||"Could not read cloud database.");
- cloudVersion=r.body.version||0;data=r.body.state?typeof r.body.state==="string"?JSON.parse(r.body.state):r.body.state:read();
+ var r=await cloudReq("/api/state",{signal:AbortSignal.timeout(4500)});
+ if(!r.ok){
+  if(r.status===401)twRevokeOfflineAccess();
+  throw Object.assign(new Error(r.body.error||"Could not read cloud database."),{status:r.status});
+ }
+ var local=twReadLocal(twWorkspaceKey());cloudWorkspaceRevision=local?.revision;
+ cloudVersion=r.body.version||0;cloudGeneration=r.body.resetGeneration||0;cloudInFlight=null;cloudPending=false;cloudConflict=false;cloudOffline=false;cloudDirty=false;cloudOfflineBatch=false;data=r.body.state?typeof r.body.state==="string"?JSON.parse(r.body.state):r.body.state:read();
  if(!valid(data))throw Error("Incompatible cloud data. Existing records were not overwritten.");
+ if(discardDraft){cart=[];tableId="";activeOrderId="";}
+ if(cashierOnly()&&!r.body.state)throw Error("The owner must initialize Tablewise before cashier sign-in.");
+ cashierBaseline=cashierOnly()?JSON.parse(JSON.stringify(data)):null;
+ cloudBase=twOfflineReconcile.capture(data);
+ if(!discardDraft&&local?.dirty&&valid(local.state))twRestoreWorkspace(local);
+ if(twOwnOfflineProfile())localStorage.setItem(twDesktopProfileKey,JSON.stringify({username:staffUsername,role:staffRole,until:Date.now()+86400000}));
  if(!data.restaurants.some(function(x){return x.id===selected&&x.active!==false;}))selected=(data.restaurants.find(function(x){return x.active!==false;})||data.restaurants[0]).id;
- ensureReferenceModel();var seeded=typeof seedPritamData==="function"?seedPritamData():false;
+ ensureReferenceModel();var seeded=!cloudDirty&&staffRole==="owner"&&typeof seedPritamData==="function"?seedPritamData():false;
  try{localStorage.setItem(KEY,JSON.stringify(data));}catch(err){}
  cloudReady=true;draw();
- if(!r.body.state||seeded){cloudPending=true;await uploadCloud();}
- cloudUngate();cloudStatus(cloudConflict?"Sync conflict ⚠":"Cloud synced ✓",cloudConflict);
+ if(!r.body.state||seeded){cloudPending=true;cloudDirty=true;}
+ cloudUngate();
+ if(cloudDirty)await uploadCloud();
+ else{twStoreWorkspace(false);cloudStatus("Cloud synced ✓");}
 }
 async function cloudStart(){
  cloudGate("Connecting to online demo…",false);
- try{var r=await cloudReq("/api/session");if(r.ok){await cloudLoad();return;}
+ try{var r=await cloudReq("/api/session",{signal:AbortSignal.timeout(4500)});if(r.ok){applyStaffSession(r.body);await cloudLoad();return;}if(r.status>=500)throw Error("Cloud unavailable");
+ if(r.status===401)twRevokeOfflineAccess();
  cloudGate("Enter your username and password to access the shared database.",true);cloudStatus("Sign in",true);
- }catch(err){cloudGate("Cloud service unavailable: "+err.message+". Refresh to try again.",false);cloudStatus("Unavailable",true);}
+ }catch(err){
+  var profile=twOfflineProfile();
+  if(profile&&(!err.status||err.status>=500)){
+   applyStaffSession(profile);
+   var saved=twReadLocal(twWorkspaceKey());
+   if(saved&&valid(saved.state)){
+    twRestoreWorkspace(saved);selected=data.restaurants.find(function(restaurant){return restaurant.active!==false;}).id;
+    ensureReferenceModel();cloudReady=true;twConnectionLost();draw();cloudUngate();return;
+   }
+  }
+  cloudGate("Cloud service unavailable. An online sign-in is needed to prepare this register.",true);cloudStatus("Unavailable",true);
+ }
 }
 document.getElementById("cloudForm").addEventListener("submit",async function(ev){
  ev.preventDefault();var x=document.getElementById("cloudKey"),error=document.getElementById("cloudError");error.textContent="";
  try{var r=await cloudReq("/api/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:document.getElementById("cloudUsername").value.trim(),password:x.value})});
- if(!r.ok){error.textContent=r.body.error||"Incorrect username or password";return;}x.value="";await cloudLoad();
+ if(!r.ok){error.textContent=r.body.error||"Incorrect username or password";return;}applyStaffSession(r.body);x.value="";await cloudLoad();
  }catch(err){error.textContent="Unable to sign in: "+err.message;}
 });
-document.getElementById("cloudStatus").addEventListener("click",function(){if(cloudConflict){uxAlert("Export a local backup before reloading cloud data.");return;}if(cloudReady){cloudPending=true;uploadCloud();}});
+function twRevokeOfflineAccess(){
+ try{localStorage.removeItem(twDesktopProfileKey);}catch(error){}
+}
+function applyStaffSession(profile){
+ var prepared=twOfflineProfile();
+ if(prepared&&(prepared.username!==profile.username||prepared.role!==profile.role))twRevokeOfflineAccess();
+ staffRole=profile.role||"owner";staffUsername=profile.username||"";
+ KEY=staffRole==="owner"?"tablewise-cloud-v1":"tablewise-cloud-v1:"+staffUsername;
+ document.querySelector('#mobileDock [data-route="menu"]').hidden=cashierOnly();
+ document.querySelector('#mobileDock [data-route="menu"]').style.display=cashierOnly()?"none":"";
+}
+document.getElementById("cloudStatus").addEventListener("click",async function(){
+ if(cloudBusy)return;
+ cloudRetryAfter=0;
+ if(cloudConflict){
+  if(cloudDirty&&twOwnOfflineProfile()){
+   var copy=new Blob([JSON.stringify(data)],{type:"application/json"}),url=URL.createObjectURL(copy),link=document.createElement("a");
+   link.href=url;link.download="tablewise-register-unsynced.json";link.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);
+   showToast("Local register backup downloaded. Cloud data has not been overwritten.");return;
+  }
+  if(await uxConfirm("Reload the latest cloud data? Unsynced changes on this terminal will be discarded.")){
+   try{await cloudLoad(true);}catch(error){cloudUngate();showToast(error.message);}
+  }
+  return;
+ }
+ if(cloudReady&&(cloudInFlight||cloudPending))uploadCloud();
+ else refreshFromCloud();
+});
+window.addEventListener("online",function(){cloudRetryAfter=0;refreshFromCloud();});
+window.addEventListener("offline",function(){if(cloudReady){twConnectionLost();if(tab!=="pos"&&tab!=="bills")draw();}});
+
 var baseCloudSettings=settings;
-settings=function(){return baseCloudSettings()+'<div class="panel" style="margin-top:18px"><h2 class="panel-title">Online synchronization</h2><p class="sub">Cloud PostgreSQL · version-checked edits · browser backups remain separate. This is not a production billing database.</p><button class="btn" data-cloud="reload">Reload cloud</button> <button class="btn danger" data-cloud="logout">Sign out</button></div>';};
+function staffAccountView(){
+ return '<div class="panel"><h2 class="panel-title">Signed in</h2><p>'+e(staffUsername)+" · "+e(staffRole)+'</p><button class="btn" data-cloud="logout">Sign out</button></div>';
+}
+settings=function(){
+ return (staffRole==="owner"?baseCloudSettings():baseCloudSettings().replace(/<button\b[^>]*data-action="restore"[^>]*>[^<]*<\/button>/g,""))+staffAccountView()+twDesktopView()+'<div class="panel" style="margin-top:18px"><h2 class="panel-title">Staff Activity</h2><p class="sub">Server-recorded activity across all locations.</p><button class="btn" data-staff="audit">Load audit history</button><div id="tw-staff-audit"></div></div>'+
+ (staffRole==="owner"?'<div class="panel" style="margin-top:18px"><h2 class="panel-title">Staff Accounts</h2><form id="tw-staff-form" autocomplete="off"><label class="field">Username<input class="input" name="username" required minlength="3" maxlength="40" pattern="[a-z0-9_\\-]{3,40}"></label><label class="field">Role<select class="input" name="role"><option value="cashier">Cashier</option><option value="manager">Manager</option></select></label><label class="field">Password<input class="input" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label><button class="btn primary" type="submit">Create account</button></form><button class="btn" data-staff="accounts">Load staff accounts</button><div id="tw-staff-accounts"></div></div>':'');
+};
+async function loadStaffList(kind){
+ var target=document.getElementById("tw-staff-"+kind);if(!target)return;
+ target.textContent="Loading…";
+ try{
+  var r=await cloudReq("/api/staff/"+kind);if(!r.ok)throw Error(r.body.error);
+  if(kind==="accounts")target.innerHTML=r.body.accounts.map(function(a){
+   return '<p>'+e(a.username)+' · '+e(a.role)+' · '+(a.active?'<button class="btn small danger" data-staff="disable" data-username="'+e(a.username)+'">Deactivate</button>':"Inactive")+'</p>';
+  }).join("")||"No staff accounts.";
+  else{
+   var events=r.body.events;
+   target.innerHTML=events.length?'<div class="table-wrap"><table><thead><tr><th>Time</th><th>Staff</th><th>Restaurant</th><th>Action</th><th>Details</th></tr></thead><tbody>'+events.map(function(v){
+    var name=data.restaurants.find(function(item){return item.id===v.restaurant_id;})?.name||v.restaurant_id;
+    var labels={bill:"Bill",order:"Order",reason:"Reason",item:"Item",code:"Code",day:"Date",amountPaise:"Discount",fromPaise:"Old price",toPaise:"New price"};
+    var details=Object.entries(v.detail||{}).filter(function(pair){return labels[pair[0]]&&pair[1]!=null;}).map(function(pair){return labels[pair[0]]+": "+(pair[0].endsWith("Paise")?money(pair[1]):pair[1]);});
+    Object.entries(v.detail?.sectionChanges||{}).forEach(function(pair){
+     var section=(data.sections[v.restaurant_id]||[]).find(function(item){return item.id===pair[0];})?.name||pair[0], change=pair[1];
+     details.push(section+": "+(change.from==null?"Unavailable":money(change.from))+" → "+(change.to==null?"Unavailable":money(change.to)));
+    });
+    return '<tr><td>'+e(new Date(v.at).toLocaleString())+'</td><td>'+e(v.actor)+' · '+e(v.role)+'</td><td>'+e(name)+'</td><td>'+e(v.action)+'</td><td>'+e(details.join(" · "))+'</td></tr>';
+   }).join("")+'</tbody></table></div>':"No activity recorded yet.";
+  }
+ }catch(error){target.textContent=error.message||"Could not load staff details.";}
+}
+async function changeStaffAccount(input){
+ var r=await cloudReq("/api/staff/accounts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(input)});
+ if(!r.ok)throw Error(r.body.error||"Could not update account.");
+}
+document.addEventListener("submit",async function(event){
+ if(event.target.id!=="tw-staff-form")return;
+ event.preventDefault();var form=event.target,submit=form.querySelector("button");submit.disabled=true;
+ try{await changeStaffAccount(Object.fromEntries(new FormData(form)));form.reset();showToast("Staff account created.");await loadStaffList("accounts");}
+ catch(error){showToast(error.message);}finally{submit.disabled=false;}
+});
+document.addEventListener("click",async function(event){
+ var button=event.target.closest("button[data-staff]");if(!button)return;
+ if(button.dataset.staff!=="disable")return loadStaffList(button.dataset.staff);
+ if(!await uxConfirm("Deactivate "+button.dataset.username+"?"))return;
+ try{await changeStaffAccount({username:button.dataset.username,active:false});await loadStaffList("accounts");}
+ catch(error){showToast(error.message);}
+});
+document.getElementById("restaurant").addEventListener("change",function(event){
+ if(!window.twCheckoutPending?.())return;
+ event.target.value=selected;event.stopImmediatePropagation();
+},true);
+document.addEventListener("click",function(event){
+ var route=event.target.closest("[data-route]")?.dataset.route;
+ if(route&&(!canUseRoute(route)||window.twCheckoutPending?.())){event.preventDefault();event.stopImmediatePropagation();}
+},true);
 document.addEventListener("click",async function(ev){var b=ev.target.closest("button[data-cloud]");if(!b)return;ev.preventDefault();ev.stopImmediatePropagation();
  if(b.dataset.cloud==="reload"){if(!await uxConfirm("Discard local unsynced changes and load the shared database? Export a backup first if needed."))return;cloudReady=false;cloudConflict=false;try{await cloudLoad();}catch(err){uxAlert(err.message);}}
- if(b.dataset.cloud==="logout"){await cloudReq("/api/logout",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});cloudReady=false;cloudGate("Signed out. Enter your username and password to return.",true);cloudStatus("Sign in",true);}
+ if(b.dataset.cloud==="logout"){if(cloudDirty||cloudBusy){showToast("Sync this register before signing out.");return;}if(cloudOffline){showToast("Connect to the network before signing out.");return;}if(twOwnOfflineProfile())localStorage.removeItem(twDesktopProfileKey);await cloudReq("/api/logout",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});cloudReady=false;cloudGate("Signed out. Enter your username and password to return.",true);cloudStatus("Sign in",true);}
 },true);
 
 
@@ -649,11 +914,39 @@ document.addEventListener("click",async function(ev){if(ev.target.closest(".side
 
 
 async function refreshFromCloud(){
- if(!cloudReady||cloudBusy||cloudPending||cloudConflict||document.getElementById("cloudStatus").textContent!=="Cloud synced ✓"||(tab==="pos"&&cart.length))return;
- try{var r=await cloudReq("/api/state");if(r.ok&&r.body.version>cloudVersion&&valid(r.body.state)){
- data=r.body.state;cloudVersion=r.body.version;ensureReferenceModel();try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}draw();showToast("Latest updates loaded from cloud.");}}catch(e){}
+ if(!cloudReady||cloudBusy||cloudConflict||cloudRefreshBusy||window.twCheckoutPending?.()||Date.now()<cloudRetryAfter)return;
+ if(cloudPending||cloudInFlight){if(navigator.onLine!==false)await uploadCloud();return;}
+ if(navigator.onLine===false)return;
+ cloudRefreshBusy=true;
+ try{
+  var version=cloudVersion;
+  var r=await cloudReq("/api/state?since="+version,{signal:AbortSignal.timeout(5000)});
+  if(r.status===401){twRevokeOfflineAccess();cloudStatus("Sign in to sync this register",true);cloudGate("Sign in again to continue syncing this register.",true);return;}
+  if(r.status>=500){twConnectionLost();return;}
+  if(!r.ok||cloudBusy||cloudDirty||cloudConflict||cloudVersion!==version)return;
+  var wasOffline=cloudOffline;cloudOffline=false;cloudRetryAfter=0;twRenewOfflineProfile();
+  cloudStatus("Cloud synced ✓");
+  if(r.body.version>version&&valid(r.body.state)){
+   if(document.querySelector("dialog[open]")||(["settings","menu","payroll"].includes(tab)&&
+       document.activeElement?.matches?.("#content :is(input,select,textarea,[contenteditable])")))return;
+   var inEditor=tab==="pos"&&!!document.getElementById("twkb");
+   if(inEditor&&activeOrderId){
+    var findOrder=function(state){return (state.orders||[]).find(function(order){return order.id===activeOrderId;});};
+    var localOrder=findOrder(data),remoteOrder=findOrder(r.body.state);
+    if(!remoteOrder||localOrder?.status!==remoteOrder.status||localOrder?.updatedAt!==remoteOrder.updatedAt||twOfflineReconcile.orderStamp(localOrder?.cart)!==twOfflineReconcile.orderStamp(remoteOrder.cart)){
+     cloudConflict=true;cloudStatus("Order changed on another register · reload",true);return;
+    }
+   }
+   data=r.body.state;cloudVersion=r.body.version;cloudGeneration=r.body.resetGeneration||0;cloudBase=twOfflineReconcile.capture(data);cashierBaseline=cashierOnly()?JSON.parse(JSON.stringify(data)):null;
+   ensureReferenceModel();basePersistCloud();twStoreWorkspace(false);
+   if(!inEditor)draw();
+  }else if(wasOffline&&tab!=="pos")draw();
+ }catch(error){twConnectionLost();}
+ finally{cloudRefreshBusy=false;}
 }
-window.addEventListener("focus",refreshFromCloud);setInterval(refreshFromCloud,30000);
+window.addEventListener("focus",refreshFromCloud);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)refreshFromCloud();});
+setInterval(refreshFromCloud,3000);
 
 
 

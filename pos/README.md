@@ -139,3 +139,19 @@ Each section has a confirmed **Delete** action alongside Rename. Deletion archiv
 **All payroll download buttons now produce PDF files, not CSV**: current Cash and Cheque sheets, current Advances and Attendance sheets, Parcel Boy commission payment sheets, and the same five sheet types for each month in Payroll History. A parcel-boy payment PDF contains a monthly summary and detailed commission pages (the chosen daily entries or monthly total) with GST and net pay. Printed Cash, Cheque, Advance and parcel sheets remain available where the UI provides a Print button. PDFs are created in the browser and downloaded without external services.
 
 The old standalone **Workspace → Employees** sidebar shortcut has been removed. Staff and payroll records are accessed through **Payroll → Employees**. The legacy employee-directory code remains in the POS for compatibility but is not in the navigation.
+
+## Checkout recovery and staff roles
+
+- Save an order and wait for its cloud status before opening the final print action. Tablewise confirms the invoice and releases the table before sending the receipt to the printer. If confirmation times out, **Retry Print** checks the same save request. After a browser refresh, check **Bill History** for the completed bill or reopen the pending order from the floor.
+- To recover from a printer failure, use **Bill History → Reprint**. On phones, use the receipt viewer's **Print Receipt** control. Reprinting uses the saved invoice and does not complete another order.
+- Sign in as the existing owner and open **Settings & Backup → Staff Accounts** to create and deactivate individual users. Cashiers open, edit, complete, and reprint orders. Managers can apply discounts, change prices, cancel bills, and close business days. Staff account administration, restaurant deletion, and full reset require the owner.
+- **Settings & Backup → Staff Activity** shows the most recent 200 server-recorded events across restaurants. It includes the authenticated account, action, timestamp, and details for bill completion, cancellations, discount application, price changes, and manual day-end. Previous records are not assigned to staff retroactively.
+
+## Install Tablewise on a desktop register
+
+Open the HTTPS deployment in Chrome or Edge and choose **Install Tablewise** from the address bar or **Settings & Backup → Desktop app**. A cashier finds this under **Account → Desktop app**. Sign in online on each register and select **Enable offline billing**. This keeps the app and a local copy of the workspace available for up to 24 hours after an online session was verified on that register.
+
+- Offline checkout keeps a receipt and frees the local table. A receipt started offline uses an `OFF-` number that stays the same in Bill History after synchronization. Paper copies issued before synchronization show a pending-sync label. If the connection drops during an online checkout, wait for cloud confirmation before printing that receipt. Reprint the receipt from the same register if needed.
+- Use offline mode for billing. Changes to prices, discounts, staff accounts, and day-end require a connection.
+- When the connection returns, the register retries its saved batch. Tablewise merges unrelated billing changes. If two registers changed the same order or the invoice belongs to a business day that has since closed, it retains the local changes and flags a conflict. Click the conflict status to download the register's unsynced copy.
+- Online registers check for updates every few seconds and when a window regains focus. An active editor keeps focus. If another terminal changes the order currently being edited, Tablewise flags the order for reload before it can be written again.

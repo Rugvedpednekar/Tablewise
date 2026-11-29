@@ -166,7 +166,7 @@ test("Shared host captures parcel keys ahead of the legacy P hotkey",()=>{
 test("The keyboard invoice generator uses P parcel number in bill history and receipt",()=>{
  const kb=readFileSync(new URL("../src/client/keyboard-billing.js",import.meta.url),"utf8");
  expect(kb).toContain('window.twParcelInvoiceNumber(open,day)');
- expect(kb).toContain('var number=parcel||newInvoiceNumber(day);');
+ expect(kb).toContain('var number=cloudOffline?twCheckoutNumber():parcel&&!parcelNumberUsed?parcel:newInvoiceNumber(day);');
  expect(kb).toContain('tableName:parcel||table?.name||""');
  expect(kb).toContain("parcelDayId:parcel?open?.parcelDayId:null");
 });

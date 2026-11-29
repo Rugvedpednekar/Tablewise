@@ -2,7 +2,7 @@ import {test,expect} from "bun:test";
 import {readFileSync} from "node:fs";
 const source=readFileSync(new URL("../src/client/keyboard-billing.js",import.meta.url),"utf8");
 
-function harness(popupAllowed=true,opts:{parcel?:boolean}={}){
+function harness(popupAllowed=true,opts:{parcel?:boolean, deferCheckout?:boolean, cashier?:boolean}={}){
  const inputs:Record<string,any>={},selects:string[]=[],toasts:string[]=[],listeners:Record<string,Function[]>={};
  const selectionNodes:Record<string,any[]>={search:[],order:[],shift:[]};
  function selectedRows(which:string){
@@ -22,6 +22,8 @@ function harness(popupAllowed=true,opts:{parcel?:boolean}={}){
  }
  let activeId="",saved=0,printed=0,backCalls=0,confirmCalls=0,confirmAnswer=true,legacyConfirmCalls=0,printedReceipt="";
  let fixtureApi:any=null;
+ const requests:string[]=[];
+ let finishCheckout:(saved:boolean,message?:string,uncertain?:boolean)=>void=()=>{};
  const backSnapshots:any[]=[];
  const content:any={innerHTML:"<div class='fl-billing'></div>"};
  const document:any={
@@ -57,7 +59,7 @@ function harness(popupAllowed=true,opts:{parcel?:boolean}={}){
  const window:any={
   addEventListener:()=>{},confirm:()=>{confirmCalls++;return confirmAnswer;},
   open:()=>popupAllowed?{
-   closed:false,document:{open:()=>{},write:(str:string)=>{printedReceipt=str;},close:()=>{}},
+   closed:false,close:()=>{},document:{open:()=>{},write:(str:string)=>{printedReceipt=str;},close:()=>{}},
    focus:()=>{},print:()=>{printed++;}
   }:null
  };
@@ -68,7 +70,7 @@ function harness(popupAllowed=true,opts:{parcel?:boolean}={}){
  const params=["document","window","tab","selected","sectionId","tableId","activeOrderId","cart","data","draw","printBill","saveBill",
   "sectionPrice","selSection","selectedName","money","e","showToast","calculatePreview","saveTheData","getOpenDay",
   "newInvoiceNumber","branchCfg","discountKind","discountValue","discountReason","cloudReady","cloudBusy","cloudPending",
-  "cloudConflict","setTimeout","flBack"];
+  "cloudConflict","setTimeout","flBack","cashierOnly","cloudInFlight","snapshotRequest","twCommitCheckout","cloudOffline","twOwnOfflineProfile"];
  const args:any[]=[document,window,"pos","r1",opts.parcel?"parcel":"s1",tableId,activeOrderId,cart,data,
   ()=>{content.innerHTML="<div class='fl-billing'></div>";},()=>{},()=>{legacyConfirmCalls++;},
   (m:any,id:string)=>id==="parcel"?(m?.sectionPrices?.s1??null):(m?.sectionPrices?.[id]??null),()=>opts.parcel?data.sections.r1[1]:data.sections.r1[0],
@@ -86,7 +88,12 @@ function harness(popupAllowed=true,opts:{parcel?:boolean}={}){
   backCalls++;
   backSnapshots.push(fixtureApi?{cartLength:fixtureApi.getCart().length,
     tableId:fixtureApi.getTable(),activeOrderId:fixtureApi.getActiveOrder()}:null);
- }
+ },()=>!!opts.cashier,null,(candidate:any)=>JSON.stringify(candidate),
+ (candidate:any,request:string,done:Function)=>{
+   requests.push(request);
+   finishCheckout=(success,message,uncertain)=>{if(success)Object.assign(data,candidate);done(success,message,uncertain);};
+   if(!opts.deferCheckout)finishCheckout(true);
+ },false,()=>false
  ];
  const obj:any=new Function(...params,"return "+outer.replace(/^\s*\/\*[\s\S]*?\*\/\s*/,""))(...args);
  fixtureApi=obj;
@@ -97,7 +104,7 @@ function harness(popupAllowed=true,opts:{parcel?:boolean}={}){
  function getText(id:string){return document.getElementById(id).textContent;}
  function draw(){obj.getDraw()();}
  draw();
- return {obj,data,draw,set,key,window,escape:()=>window.twBillingHandleEscape(),shortcut:(k:string)=>window.twBillingHandleShortcut(k),
+ return {obj,data,draw,set,key,window,requests,finishCheckout:(...args:Parameters<typeof finishCheckout>)=>finishCheckout(...args),escape:()=>window.twBillingHandleEscape(),shortcut:(k:string)=>window.twBillingHandleShortcut(k),
   setConfirm:(v:boolean)=>confirmAnswer=v,confirmCalls:()=>confirmCalls,backCalls:()=>backCalls,backSnapshots,
   typeCode,getText,selects,toasts,selection:selectedRows,saved:()=>saved,printed:()=>printed,
   legacyConfirmCalls:()=>legacyConfirmCalls,receipt:()=>printedReceipt,
@@ -890,4 +897,36 @@ test("Order rows are approximately 48px high and preserve aligned columns on pho
  expect(h.obj.kb.mode).toBe("view");
  expect(h.obj.screen()).toContain('class="kb-line kb-on kb-current"');
  h.key("Enter");expect(h.active()).toBe("kb-qty");
+});
+
+test("An unanswered checkout keeps the order open locally and retries the identical invoice",()=>{
+ const h=harness(true,{deferCheckout:true});
+ h.set("kb-code","615");h.key("Enter");h.key("Enter");
+ h.key("Escape");h.key("5");
+ h.key("Enter");h.key("Enter");h.key("Enter");
+ h.key("Enter");
+ expect(h.requests).toHaveLength(1);
+ expect(h.printed()).toBe(0);
+ expect(h.data.orders[0].status).toBe("open");
+ expect(h.data.bills).toHaveLength(0);
+ h.finishCheckout(false,"Response lost",true);
+ h.key("Enter");
+ expect(h.requests).toEqual([h.requests[0],h.requests[0]]);
+ h.finishCheckout(true);
+ expect(h.data.bills).toHaveLength(1);
+ expect(h.data.bills[0].checkoutOrderId).toBe(h.data.orders[0].id);
+ expect(h.data.orders[0].status).toBe("billed");
+ expect(h.printed()).toBe(1);
+});
+
+test("Cashiers cannot cancel the table or complete a discounted checkout",()=>{
+ const h=harness(true,{cashier:true});
+ h.set("kb-code","615");h.key("Enter");h.key("Enter");h.key("Escape");
+ h.key("1");
+ expect(h.obj.kb.step).toBe("list");
+ expect(h.data.orders[0].status).toBe("open");
+ h.key("5");
+ h.obj.kb.discount="5";
+ h.obj.printAndComplete();
+ expect(h.requests).toHaveLength(0);
 });

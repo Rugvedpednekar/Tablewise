@@ -3,7 +3,7 @@
 (function(){
 "use strict";
 var kb={mode:"add",step:"code",selected:0,edit:-1,item:null,search:"",cursor:0,shiftIndex:0,pendingShiftId:"",context:"",
- discount:"",discountType:"percent",instruction:"",gstin:"",gstName:"",busy:false};
+ discount:"",discountType:"percent",instruction:"",gstin:"",gstName:"",busy:false,checkout:null};
 function current(){return tab==="pos"&&!!document.getElementById("twkb");}
 function eligible(){return tab==="pos"&&!!document.querySelector("#content .fl-billing");}
 function menu(){return (data.menus[selected]||[]).filter(function(m){return m.active!==false&&m.available!==false&&sectionPrice(m,sectionId)!==null;});}
@@ -30,7 +30,7 @@ return '<button type="button" role="option" aria-selected="'+active+'" class="kb
 '<strong class="kb-line-amount">'+money(v.price*v.qty)+'</strong></button>';}).join("");
 var body='<div id="twkb" class="fl-root fl-billing"><div class="kb-head">'+button('← Tables','floor')+
 '<div><small>'+e(selectedName())+' · '+e(section?.name||"")+'</small><h2>'+e(tableDisplayName(detail()))+'</h2></div><span class="kb-mode">'+
-(viewing?'VIEWING MODE — 0 TO ADD':'ADD ITEM — CODE OR NAME')+'</span></div>'+
+(viewing?'VIEWING MODE — 0 TO ADD':'ADD ITEM — CODE OR NAME')+'</span><small id="kb-save-status" role="status">'+e(document.getElementById("cloudStatus")?.textContent||"")+'</small></div>'+
 '<div class="kb-shortcuts" aria-label="Keyboard shortcuts">'+(viewing?[
  ["Esc / −","Save & Tables"],["1","Cancel table"],["3","Shift table"],["5","Print bill"],
  ["↑ ↓","Choose"],["Del","Remove"],["0","Add item"]
@@ -110,6 +110,7 @@ if(kb.step==="shift-confirm"){
  '<p class="kb-confirm-hint">Press Enter to apply prices, or Esc / − to return to available tables.</p></section></div>';
 }
 if(kb.step==="preview"){
+ var discountLocked=cashierOnly()||cloudOffline?" readonly":"";
  body+='<div class="kb-overlay kb-bill-preview-overlay"><section class="kb-dialog kb-bill-preview-dialog" role="dialog" aria-modal="true" aria-label="Bill Preview">'+
  '<h3>Bill Preview</h3><p class="kb-preview-hint">Enter → Instruction on Bill → Discount → Print</p>'+
  '<div id="kb-preview-receipt">'+previewReceipt()+'</div>'+
@@ -118,7 +119,7 @@ if(kb.step==="preview"){
  '<div class="kb-touch-controls kb-touch-preview">'+button('Next · Discount','touch-instruction-next')+'</div>'+
  '<label for="kb-discount">Discount <small>(default % · press / to switch ₹ / %)</small></label>'+
  '<div class="kb-discount-row"><span id="kb-unit">'+(kb.discountType==="percent"?"%":"₹")+
- '</span><input id="kb-discount" type="text" inputmode="decimal" autocomplete="off" value="'+e(kb.discount)+'" placeholder="0"></div>'+
+ '</span><input id="kb-discount" type="text" inputmode="decimal" autocomplete="off" value="'+e(kb.discount)+'" placeholder="0"'+discountLocked+'></div>'+
  '<div class="kb-touch-controls kb-touch-preview">'+button('Switch ₹ / %','touch-discount-kind')+
  button('Next · Print','touch-discount-next')+'</div>'+
  '<div class="kb-preview-footer"><div>'+button('F10 · Customer GST','gst')+
@@ -314,7 +315,7 @@ try{
  if(!order&&tableId)order=(data.orders||[]).find(function(o){return o.restaurantId===selected&&o.tableId===tableId&&o.status==="open";});
  if(!order){
   var sec=selSection(),table=(data.tables[selected]||[]).find(function(t){return t.id===tableId;});
-  order={id:"o"+data.seq++,restaurantId:selected,sectionId:sectionId,tableId:tableId||"",status:"open",
+  order={id:cloudOffline?"o-"+crypto.randomUUID():"o"+data.seq++,restaurantId:selected,sectionId:sectionId,tableId:tableId||"",status:"open",
    label:table?.name||((sec?.kind==="takeaway")?"Parcel":"Order"),createdAt:new Date().toISOString(),cart:[]};
   data.orders.push(order);
  }
@@ -438,7 +439,7 @@ function shiftTo(index,approved){
   }
   var order=(data.orders||[]).find(function(o){return o.id===activeOrderId&&o.status==="open";});
   if(!order&&cart.length){
-   order={id:"o"+data.seq++,restaurantId:selected,status:"open",createdAt:new Date().toISOString(),cart:[]};
+   order={id:cloudOffline?"o-"+crypto.randomUUID():"o"+data.seq++,restaurantId:selected,status:"open",createdAt:new Date().toISOString(),cart:[]};
    data.orders.push(order);
    activeOrderId=order.id;
   }
@@ -458,9 +459,11 @@ function shiftTo(index,approved){
  }
 }
 function cancelTable(){
+ if(cashierOnly()||cloudOffline){showToast("A manager must be online to cancel an open table.");return;}
  kb.step="cancel";paint();
 }
 function confirmCancelTable(){
+ if(cashierOnly()||cloudOffline)return;
  if(kb.step!=="cancel")return;
  var table=(data.tables[selected]||[]).find(function(t){return t.id===tableId;});
  var name=tableDisplayName(table?.name);
@@ -497,8 +500,11 @@ var sec=selSection(),table=(data.tables[selected]||[]).find(function(t){return t
 var open=(data.orders||[]).find(function(order){return order.id===activeOrderId&&order.status==="open";});
 var parcel=sec?.kind==="takeaway"&&typeof window.twParcelInvoiceNumber==="function"?
  window.twParcelInvoiceNumber(open,day):"";
-var number=parcel||newInvoiceNumber(day);
-return {id:"b"+data.seq++,number:number,restaurantId:selected,day:day.date,businessDate:day.date,businessDayId:day.id,time:new Date().toISOString(),
+var parcelNumberUsed=parcel&&(data.bills||[]).some(function(bill){
+ return bill.restaurantId===selected&&(bill.businessDate||bill.day)===day.date&&String(bill.number)===parcel;
+});
+var number=cloudOffline?twCheckoutNumber():parcel&&!parcelNumberUsed?parcel:newInvoiceNumber(day);
+return {id:cloudOffline?"b-"+crypto.randomUUID():"b"+data.seq++,number:number,restaurantId:selected,day:day.date,businessDate:day.date,businessDayId:day.id,time:new Date().toISOString(),
 type:sec?.kind||"dine-in",sectionName:sec?.name||"",sectionId:sectionId,tableName:parcel||table?.name||"",
 parcelSeq:parcel?open?.parcelSeq:null,parcelDayId:parcel?open?.parcelDayId:null,status:"paid",payments:[],
 subtotal:calc.subtotal,discount:calc.discount,discountKind:discountKind,discountReason:discountReason,taxable:calc.taxable,
@@ -507,7 +513,7 @@ customerGstin:kb.gstin,customerGstName:kb.gstName,billInstruction:kb.instruction
 items:calc.lines.map(function(x,i){return Object.assign({},x,{comment:cart[i]?.comment||""});})};
 }
 function printable(b,win){
-var w=win||window.open("","_blank","width=440,height=700");if(!w)return false;
+var w=win||window.open("","_blank","width=440,height=700");if(!w||w.closed)return false;
 var cfg=b.issuer||{},rows=aggregateReceiptLines(b.items).map(function(x){
 return '<tr><td>'+e(x.name)+(x.comment?'<small>'+e(x.comment)+'</small>':'')+
  '</td><td>'+money(x.price)+'</td><td>'+x.qty+'</td><td>'+money(x.amount)+'</td></tr>';
@@ -522,37 +528,62 @@ var doc='<!doctype html><html><head><meta charset="utf-8"><title>Bill '+e(b.numb
 '<div class="total">'+taxRateLabel("SGST",b,b.items)+' <b>'+money(b.sgst||0)+'</b></div>'+
 '<div class="total grand">TOTAL <b>'+money(b.total)+'</b></div>'+
 (b.billInstruction?'<p>Instruction on Bill: '+e(b.billInstruction)+'</p>':"")+
+(typeof twReceiptPending==="function"&&twReceiptPending(b)?'<p><strong>OFFLINE COPY · SYNC PENDING</strong></p>':'')+
 '<p>'+e(cfg.footer||"Thank you!")+'</p><p><small>DEMO RECEIPT — NOT A VALID TAX INVOICE</small></p></body></html>';
 try{w.document.open();w.document.write(doc);w.document.close();w.focus();
 setTimeout(function(){try{if(!w.closed)w.print();}catch(ex){}},160);return true;}
 catch(ex){try{w.close();}catch(ignored){}return false;}
 }
+function mobileReceipt(){return typeof navigator!=="undefined"&&/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");}
 function printAndComplete(){
-if(kb.busy)return;
-if(!cart.length)return;
-if(!cloudReady||cloudBusy||cloudPending||cloudConflict){showToast("Wait for Cloud synced ✓ before printing.");return;}
-if(selSection()?.kind==="dine-in"&&!tableId){showToast("Select a table to print.");return;}
-if(kb.gstin&&!/^[A-Z0-9]{15}$/.test(kb.gstin)){showToast("Customer GSTIN must have 15 letters/digits.");return;}
-kb.busy=true;
-var old=JSON.stringify(data),oldDiscount=[discountKind,discountValue,discountReason],popup=null,saved=false;
-try{
- discountKind=kb.discount.trim()?kb.discountType:"none";discountValue=kb.discount.trim()?kb.discount:"";
- discountReason=kb.discount.trim()?"Bill discount":"";
- var calc=calculatePreview();if(calc.grand<=0)throw Error("Bill total must be above zero.");
- popup=window.open("","_blank","width=440,height=700");if(!popup)throw Error("Printer popup blocked. Bill stays open.");
- var b=invoice(calc),order=(data.orders||[]).find(function(o){return o.id===activeOrderId&&o.status==="open";});
- if(order)order.status="billed";data.bills.push(b);data.audit.push({action:"bill_completed",billNumber:b.number,restaurantId:selected,at:b.time});
- if(!saveTheData(old))throw Error("Bill could not be saved.");
- saved=true;
- // An invoice must never remain editable once saved, even if its print window fails.
- // Otherwise retrying Print could issue a duplicate invoice for the same order.
- var printOpened=printable(b,popup);
- cart=[];tableId="";activeOrderId="";discountKind="none";discountValue="";discountReason="";
- kb.context="";kb.mode="add";kb.step="code";draw();
- if(!printOpened){showToast("Bill "+b.number+" completed, but receipt printing failed. Reprint from Bill History.");return;}
- showToast("Bill "+b.number+" completed. Table is free.");
-}catch(ex){if(!saved){data=JSON.parse(old);if(popup)try{popup.close();}catch(ignored){}}showToast(ex.message||"Print failed.");}
-finally{kb.busy=false;if(!saved){discountKind=oldDiscount[0];discountValue=oldDiscount[1];discountReason=oldDiscount[2];}}
+ if(kb.busy||(cloudBusy&&!cloudOffline)||!cart.length)return;
+ if(!kb.checkout&&(!cloudReady||cloudConflict||(cloudOffline?!twOwnOfflineProfile():cloudPending||cloudInFlight))){
+  showToast("Sync this order before printing.");return;
+ }
+ if(selSection()?.kind==="dine-in"&&!tableId){showToast("Select a table to print.");return;}
+ if(kb.gstin&&!/^[A-Z0-9]{15}$/.test(kb.gstin)){showToast("Customer GSTIN must have 15 letters/digits.");return;}
+ if((cashierOnly()||cloudOffline)&&Number(kb.discount)){showToast("A manager must be online to apply a discount.");return;}
+ var mobile=mobileReceipt(),popup=mobile?null:window.open("","_blank","width=440,height=700");
+ if(!mobile&&!popup){showToast("Printer popup blocked. Bill stays open.");return;}
+ if(!kb.checkout){
+  var previous=data,oldDiscount=[discountKind,discountValue,discountReason];
+  try{
+   data=JSON.parse(JSON.stringify(previous));
+   var order=(data.orders||[]).find(function(o){return o.id===activeOrderId&&o.status==="open";});
+   if(!order)throw Error("Reopen the saved order before printing.");
+   discountKind=kb.discount.trim()?kb.discountType:"none";
+   discountValue=kb.discount.trim()?kb.discount:"";discountReason=kb.discount.trim()?"Bill discount":"";
+   var calc=calculatePreview();if(calc.grand<=0)throw Error("Bill total must be above zero.");
+   var bill=invoice(calc);bill.checkoutOrderId=order.id;
+   order.status="billed";data.bills.push(bill);
+   data.audit.push({action:"bill_completed",billNumber:bill.number,restaurantId:selected,at:bill.time});
+   kb.checkout={bill:bill,state:data,request:snapshotRequest(data,bill.id)};
+  }catch(error){popup?.close();showToast(error.message);return;}
+  finally{data=previous;[discountKind,discountValue,discountReason]=oldDiscount;}
+ }
+ kb.busy=true;
+ var pending=kb.checkout;
+ var printButton=document.getElementById("kb-print");
+ if(printButton){printButton.disabled=true;printButton.textContent="Confirming bill…";}
+ twCommitCheckout(pending.state,pending.request,function(saved,message,uncertain,savedLocally,awaitingConfirmation){
+  kb.busy=false;
+  if(!uncertain)kb.checkout=null;
+  if(!saved){
+   try{popup.close();}catch(ignored){}
+   if(printButton){printButton.disabled=false;printButton.textContent=uncertain?"Retry Print · Enter":"Print Bill · Enter";printButton.focus();}
+   showToast(message);return;
+  }
+  var bill=pending.bill;
+  cart=[];tableId="";activeOrderId="";discountKind="none";discountValue="";discountReason="";
+  kb.context="";kb.mode="add";kb.step="code";draw();
+  if(awaitingConfirmation){
+   try{popup?.close();}catch(ignored){}
+   showToast("Bill awaiting cloud confirmation. Reprint from Bill History once synced.");return;
+  }
+  try{if(mobile)printBill(bill);else if(!printable(bill,popup))throw Error("Print unavailable");}
+  catch(error){showToast("Bill "+bill.number+" saved. Reprint it from Bill History.");return;}
+  showToast("Bill "+bill.number+(savedLocally?" saved on this register. It will sync when connected.":" saved. Table is free."));
+ });
 }
 function selectHighlightedLine(){
  var line=cart[kb.selected];if(!line)return;
@@ -566,6 +597,7 @@ function touchKey(k,id){
   preventDefault:function(){},stopImmediatePropagation:function(){}});
 }
 function action(name,el){
+if(kb.checkout&&name!=="print")return;
 if(name==="touch-search"){
  kb.mode="add";kb.step="search";kb.search="";kb.cursor=0;paint();return;
 }
@@ -616,6 +648,7 @@ if(!current()||ev.ctrlKey||ev.metaKey||ev.altKey)return;
 if(document.querySelector("dialog[open],#cloudGate:not(.hidden)"))return;
 var k=ev.key,id=document.activeElement?.id||"";
 function stop(){ev.preventDefault();ev.stopImmediatePropagation();}
+if(kb.checkout){stop();if(k==="Enter")printAndComplete();return;}
 if(k==="Tab"){stop();return;}
 if(kb.step==="gst"){
  if(k==="Escape"){stop();kb.step="preview";paint();return;}
@@ -817,6 +850,7 @@ if(t.id==="kb-instruction")kb.instruction=t.value;},true);
 window.addEventListener("keydown",key,true);
 // The early Escape guard in index.html calls this before older POS key handlers.
 // Main billing modes execute precisely the same action as the minus shortcut.
+window.twCheckoutPending=function(){return !!kb.checkout;};
 window.twBillingIsViewing=function(){return kb.mode==="view"&&["list","code","shift","cancel","shift-confirm"].includes(kb.step);};
 window.twBillingHandleShortcut=function(name){
  key({key:name,ctrlKey:false,metaKey:false,altKey:false,
@@ -855,6 +889,6 @@ window.twOpenSavedParcelOrder=function(order){
   }
   return previousSaveBill.apply(this,arguments);
  };
- var oldPrint=printBill;printBill=function(b){if(b&&(b.billInstruction||b.customerGstin)){return printable(b);}
+ var oldPrint=printBill;printBill=function(b){if(typeof twReceiptCanPrint==="function"&&!twReceiptCanPrint(b))return showToast("Wait for cloud confirmation before printing this bill.");if(!mobileReceipt()&&b&&b.status==="paid"&&(b.checkoutOrderId||b.billInstruction||b.customerGstin)){return printable(b);}
  return oldPrint.apply(this,arguments);};
 })();
