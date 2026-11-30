@@ -16,6 +16,9 @@ css.textContent=[
  // Free tables are reachable by typing the table number; only active orders show tiles.
  "#content .fl-root:not(.fl-billing) .fl-table-grid>button:not(.tw-table-occupied):not(.occupied):not([data-status='occupied']){display:none!important}",
  "#content .fl-root:not(.fl-billing) button[hidden]{display:none!important}",
+ "#content .fl-root:not(.fl-billing) .tw-open-table-action{margin:8px 0 0 10px;padding:10px 15px;border:1px solid #45b88c;border-radius:9px;background:#126b52;color:white;font-size:13px;font-weight:800;min-height:43px;cursor:pointer}",
+ "#content .fl-root:not(.fl-billing) .tw-table-open-entry{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 16px}",
+ "#content .fl-root:not(.fl-billing) .tw-table-open-entry input{width:110px;min-height:42px;padding:8px;border:1px solid #6a9b8d;border-radius:8px}",
 "#content .fl-root:not(.fl-billing) .fl-parcels{display:grid!important;grid-template-columns:repeat(auto-fill,110px)!important;justify-content:start!important;align-items:start!important;gap:12px!important;background:transparent!important;border:0!important;box-shadow:none!important}",
  "#content .fl-root:not(.fl-billing) .fl-parcels>button[data-fl='parcel-open']{box-sizing:border-box!important;width:110px!important;min-width:110px!important;max-width:110px!important;height:68px!important;min-height:68px!important;max-height:68px!important;padding:9px 10px!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;border:1px solid #4aa48a!important;border-radius:9px!important;background:#193b38!important;color:#f3fff8!important;box-shadow:none!important;font-size:20px!important;font-weight:850!important;letter-spacing:.3px!important}",
  "#content .fl-root:not(.fl-billing) .fl-parcels>button[data-fl='parcel-open']:hover{background:#21664e!important;border-color:#71dfaa!important}",
@@ -218,6 +221,7 @@ function renderFloor(){
   lookup.setAttribute("aria-label","Table number or P parcel number");
   lookup.setAttribute("placeholder","Table no. / P / P1");
  }
+ ensureTableOpenButton(floor,lookup);
  var orders=readPending(),tokens=displayNumbers();
  var validIds=new Set(orders.map(function(o){return String(o.id);}));
  // Scrub stale legacy P cards even if the floor uses another container name.
@@ -314,6 +318,49 @@ function newParcel(floor){
  }
  return true;
 }
+// Empty table cards stay hidden, but table-number entry must always open billing.
+function cleanTableNumber(value){
+ return String(value==null?"":value).trim().replace(/^(?:table|t)[\\s-]*/i,"").replace(/^0+(?=\\d)/,"");
+}
+function openTableByNumber(value){
+ if(tab!=="pos")return false;
+ var n=cleanTableNumber(value);
+ if(!/^\\d+$/.test(n)){showToast("Enter a valid table number.");return false;}
+ var sections=data.sections&&data.sections[selected]||[];
+ var all=Array.isArray(data.tables&&data.tables[selected])?data.tables[selected]:[];
+ var valid=all.filter(function(t){return t&&t.active!==false&&sections.some(function(sec){return sec&&sec.id===t.sectionId&&sec.kind==="dine-in"&&sec.active!==false;});});
+ var matches=valid.filter(function(t){return cleanTableNumber(t.name)===n;});
+ var table=matches.find(function(t){return t.sectionId===sectionId;})||matches[0];
+ if(!table){showToast("Table "+n+" is unavailable.");return false;}
+ var order=(data.orders||[]).find(function(o){return o&&o.restaurantId===selected&&o.status==="open"&&String(o.tableId)===String(table.id);});
+ if(cart.length&&(String(tableId)!==String(table.id)||(activeOrderId&&activeOrderId!==order?.id))){
+  showToast("Save or close the current order before switching tables.");return false;
+ }
+ sectionId=table.sectionId;tableId=table.id;activeOrderId=order?.id||"";
+ cart=order&&Array.isArray(order.cart)?JSON.parse(JSON.stringify(order.cart)):[];
+ draw();return true;
+}
+window.twOpenTableByNumber=openTableByNumber;
+function ensureTableOpenButton(floor,input){
+ if(!floor||!document.createElement)return;
+ if(!input&&typeof floor.insertBefore==="function"){
+  var bar=document.createElement("div");bar.className="tw-table-open-entry";
+  var label=document.createElement("label");label.textContent="Table number";bar.appendChild(label);
+  input=document.createElement("input");input.type="text";input.inputMode="numeric";
+  input.setAttribute("placeholder","Table number");
+  input.setAttribute("aria-label","Table number or P parcel number");
+  bar.appendChild(input);floor.insertBefore(bar,floor.firstChild);
+ }
+ if(!input||!input.parentElement||typeof input.parentElement.appendChild!=="function")return;
+ if(floor.querySelector?.("#tw-open-table-action"))return;
+ var btn=document.createElement("button");btn.id="tw-open-table-action";btn.type="button";
+ btn.className="tw-open-table-action";btn.textContent="Open Table";
+ btn.addEventListener("click",function(ev){
+  ev?.preventDefault?.();ev?.stopImmediatePropagation?.();
+  var number=input.value;input.value="";openTableByNumber(number);
+ });
+ input.parentElement.appendChild(btn);
+}
 function jump(value){
  var floor=findFloor();if(!floor)return;
  var text=String(value).trim().toUpperCase();
@@ -346,6 +393,12 @@ window.twFloorParcelShortcut=function(ev){
   ev.preventDefault();ev.stopImmediatePropagation();
   var v=input.value;input.value="";input.dispatchEvent(new Event("input",{bubbles:true}));
   jump(v);return true;
+ }
+ // Numeric Enter is handled before unreliable legacy global shortcuts.
+ if(key==="Enter"&&focused&&/^\\s*\\d+\\s*$/.test(input.value)){
+  ev.preventDefault();ev.stopImmediatePropagation();
+  var tableNumber=input.value;input.value="";
+  openTableByNumber(tableNumber);return true;
  }
  return false;
 };
