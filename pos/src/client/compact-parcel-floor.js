@@ -249,7 +249,10 @@ function renderFloor(){
    },true);
   }
   var token=tokens.get(id);
-  btn.textContent=token?token.label:"Parcel";
+  var cardLabel=token?token.label:"Parcel";
+  // Avoid childList mutations when the displayed label is already correct.
+  // The floor observer would otherwise trigger itself continuously.
+  if(btn.textContent!==cardLabel)btn.textContent=cardLabel;
   btn.title=(token?token.label:"Parcel")+" · "+(order.cart||[]).length+" item lines";
   btn.setAttribute("aria-label","Open pending parcel "+btn.textContent);
   return btn;
