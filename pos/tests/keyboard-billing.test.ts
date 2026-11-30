@@ -2,7 +2,7 @@ import {test,expect} from "bun:test";
 import {readFileSync} from "node:fs";
 const source=readFileSync(new URL("../src/client/keyboard-billing.js",import.meta.url),"utf8");
 
-function harness(popupAllowed=true,opts:{parcel?:boolean, deferCheckout?:boolean, cashier?:boolean}={}){
+function harness(popupAllowed=true,opts:{parcel?:boolean, deferCheckout?:boolean, cashier?:boolean, legacyCrash?:boolean}={}){
  const inputs:Record<string,any>={},selects:string[]=[],toasts:string[]=[],listeners:Record<string,Function[]>={};
  const selectionNodes:Record<string,any[]>={search:[],order:[],shift:[]};
  function selectedRows(which:string){
@@ -72,7 +72,7 @@ function harness(popupAllowed=true,opts:{parcel?:boolean, deferCheckout?:boolean
   "newInvoiceNumber","branchCfg","discountKind","discountValue","discountReason","cloudReady","cloudBusy","cloudPending",
   "cloudConflict","setTimeout","flBack","cashierOnly","cloudInFlight","snapshotRequest","twCommitCheckout","cloudOffline","twOwnOfflineProfile"];
  const args:any[]=[document,window,"pos","r1",opts.parcel?"parcel":"s1",tableId,activeOrderId,cart,data,
-  ()=>{content.innerHTML="<div class='fl-billing'></div>";},()=>{},()=>{legacyConfirmCalls++;},
+  ()=>{if(opts.legacyCrash)throw Error("Legacy billing renderer failed");content.innerHTML="<div class='fl-billing'></div>";},()=>{},()=>{legacyConfirmCalls++;},
   (m:any,id:string)=>id==="parcel"?(m?.sectionPrices?.s1??null):(m?.sectionPrices?.[id]??null),()=>opts.parcel?data.sections.r1[1]:data.sections.r1[0],
   ()=>"Pritam Fast Food",(n:number)=>"₹"+((n||0)/100).toFixed(2),
   (s:any)=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"),
@@ -1000,4 +1000,24 @@ test("Name abbreviation searches include first digits for Veg 65 and preserve nu
  expect(h.obj.matches().map((m:any)=>m.name)).toEqual(["Veg 65"]);
  h.obj.kb.search="Veg 65";
  expect(h.obj.matches().map((m:any)=>m.code)).toEqual(["265"]);
+});
+
+test("Opening Billing recovers from a legacy render exception without losing order entry",()=>{
+  const h=harness(true,{legacyCrash:true});
+  expect(h.obj.getDraw()()).toBeUndefined();
+  h.typeCode("37");
+  expect(h.getText("kb-live-name")).toBe("MASALA DOSA");
+  h.key("Enter");
+  expect(h.active()).toBe("kb-qty");
+  expect(h.data.bills).toHaveLength(0);
+});
+
+test("Billing remains usable with an invalid/null menu row",()=>{
+  const h=harness();
+  h.data.menus.r1.unshift(null);
+  h.draw();
+  h.typeCode("37");
+  expect(h.getText("kb-live-name")).toBe("MASALA DOSA");
+  h.key("Enter");
+  expect(h.active()).toBe("kb-qty");
 });
