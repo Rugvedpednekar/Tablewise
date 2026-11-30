@@ -144,6 +144,11 @@ const keyboardBillingClient=await Bun.file(new URL("./client/keyboard-billing.js
 new Function(keyboardBillingClient);
 if(!html.includes(ownerBoot))throw Error("Keyboard billing insertion point missing");
 html=html.replace(ownerBoot,keyboardBillingClient+"\n"+ownerBoot);
+// Auto-generated internal Name Code column and menu-search data normalization.
+const menuNameCodeClient=await Bun.file(new URL("./client/menu-name-code-client.js",import.meta.url)).text();
+new Function(menuNameCodeClient);
+if(!html.includes(ownerBoot))throw Error("Menu name-code injection point missing");
+html=html.replace(ownerBoot,menuNameCodeClient+"\n"+ownerBoot);
 // Compact, occupied-only floor tiles and business-day parcel P-number shortcuts.
 const compactParcelFloor=await Bun.file(new URL("./client/compact-parcel-floor.js",import.meta.url)).text();
 new Function(compactParcelFloor);
