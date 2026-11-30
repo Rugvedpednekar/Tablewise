@@ -6,7 +6,7 @@ var kb={mode:"add",step:"code",selected:0,edit:-1,item:null,search:"",cursor:0,s
  discount:"",discountType:"percent",instruction:"",gstin:"",gstName:"",busy:false,checkout:null};
 function current(){return tab==="pos"&&!!document.getElementById("twkb");}
 function eligible(){return tab==="pos"&&!!document.querySelector("#content .fl-billing");}
-function menu(){return (data.menus[selected]||[]).filter(function(m){return m.active!==false&&m.available!==false&&sectionPrice(m,sectionId)!==null;});}
+function menu(){var items=data.menus&&data.menus[selected];return (Array.isArray(items)?items:[]).filter(function(m){return m&&typeof m==="object"&&m.active!==false&&m.available!==false&&sectionPrice(m,sectionId)!==null;});}
 function findCode(code){return menu().find(function(m){return String(m.code).toLowerCase()===String(code).trim().toLowerCase();});}
 function matches(){
  var s=kb.search.trim().toLowerCase();
@@ -869,9 +869,30 @@ window.twBillingHandleShortcut=function(name){
 window.twBillingHandleEscape=function(){
  window.twBillingHandleShortcut((kb.step==="preview"||kb.step==="gst")?"Escape":"-");
 };
-var oldDraw=draw;draw=function(){var result=oldDraw.apply(this,arguments);
-if(eligible()){reset();document.getElementById("content").innerHTML=screen();refocus();}else kb.context="";
-return result;};
+// Keep an active bill accessible even if an older billing view throws.
+var oldDraw=draw;draw=function(){
+ var result,legacyError=null;
+ try{result=oldDraw.apply(this,arguments);}
+ catch(error){
+  if(tab!=="pos"||(!tableId&&!activeOrderId))throw error;
+  legacyError=error;
+  console.error("Legacy billing view failed; restoring keyboard workspace.",error);
+ }
+ var content=document.getElementById("content");
+ if(!content){if(legacyError)throw legacyError;return result;}
+ if(eligible()||legacyError){
+  try{
+   reset();content.innerHTML=screen();refocus();
+  }catch(error){
+   console.error("Keyboard billing view failed to render.",error);
+   content.innerHTML='<div id="twkb" class="fl-root fl-billing"><section class="kb-box" role="alert">'+
+    '<h2>Billing could not be displayed</h2><p>Your saved order and bill history have not been cleared.</p>'+
+    '<p>Try reopening the table. If the problem continues, report this screen.</p>'+
+    '<button type="button" data-kba="floor">Return to Tables</button></section></div>';
+  }
+ }else kb.context="";
+ return result;
+};
 // Reopen a pending parcel from its floor card or P-number shortcut. The
 // keyboard billing workspace also opens when older floor code cannot render a
 // takeaway billing pane from activeOrderId alone.
