@@ -35,7 +35,7 @@
 </style></head><body>
 <div class="demo-ribbon">⚠ CLOUD DEMO · Data is synchronized through PostgreSQL. Do not enter real financial, employee or customer information.</div>
 <div class="nav-scrim" id="navScrim"></div><div class="layout"><aside class="sidebar"><div class="brand"><div class="brandicon" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="brandtext">Tablewise</div></div><div class="side-label">Workspace</div><nav id="nav" aria-label="Workspace"></nav></aside><main class="main"><header class="topbar"><button type="button" class="menu-toggle" id="menuToggle" aria-label="Open navigation">☰</button><div class="breadcrumbs" id="crumb">Workspace / Dashboard</div><div class="top-actions"><button class="sync-pill" type="button" id="cloudStatus">Connecting…</button><select class="restaurants" id="restaurant" aria-label="Current restaurant"></select></div></header><div class="content" id="content"></div></main></div><div class="toast" id="toast"></div><input type="file" id="restore" accept=".json,application/json" hidden>
-<nav class="bottom-nav" id="mobileDock" aria-label="Mobile navigation"><button type="button" data-route="dashboard"><span class="dock-icon">▦</span>Home</button><button type="button" data-route="pos"><span class="dock-icon">＋</span>Bill</button><button type="button" data-route="bills"><span class="dock-icon">▤</span>Bills</button><button type="button" data-route="menu"><span class="dock-icon">☷</span>Menu</button><button type="button" id="mobileMore"><span class="dock-icon">☰</span>More</button></nav><div class="cart-shortcut" id="cartShortcut"><button id="openCart" type="button">🛒 View Bill</button></div><div id="cloudGate" class="cloud-gate" role="dialog" aria-modal="true"><div class="cloud-box"><h2>◈ Pritam Fast Food<br>Restaurant Demo</h2><p id="cloudMessage">Connecting to the shared online database…</p><form id="cloudForm" style="display:none"><label for="cloudUsername" class="label-mini">Username</label><input id="cloudUsername" required autocomplete="username" maxlength="50" placeholder="Username"><label for="cloudKey" class="label-mini">Password</label><input type="password" id="cloudKey" required autocomplete="current-password" placeholder="Password"><div class="cloud-error" id="cloudError"></div><button type="submit" class="btn primary">Sign in</button></form><p>Prototype use only. Do not store real employee or customer information.</p></div></div>
+<nav class="bottom-nav" id="mobileDock" aria-label="Mobile navigation"><button type="button" data-route="dashboard"><span class="dock-icon">▦</span>Home</button><button type="button" data-route="pos"><span class="dock-icon">＋</span>Bill</button><button type="button" data-route="bills"><span class="dock-icon">▤</span>Bills</button><button type="button" data-route="menu"><span class="dock-icon">☷</span>Menu</button><button type="button" id="mobileMore"><span class="dock-icon">☰</span>More</button></nav><div class="cart-shortcut" id="cartShortcut"><button id="openCart" type="button">🛒 View Bill</button></div><div id="cloudGate" class="cloud-gate" role="status" aria-live="polite"><div class="cloud-box"><h2>◈ Pritam Fast Food<br>Shared Restaurant Workspace</h2><p id="cloudMessage">Connecting to the shared restaurant database…</p><p>No sign-in required.</p><p>Anyone with this website link can view shared data. Do not enter sensitive employee or customer information.</p></div></div>
 <dialog id="empDialog" class="emp-dialog" aria-labelledby="empTitle">
  <div class="emp-head"><h2 id="empTitle">Add Employee</h2><button id="empClose" type="button" aria-label="Close">×</button></div>
  <p class="emp-sub">Employee profile · Pritam Fast Food demo</p>
@@ -678,7 +678,7 @@ async function twCommitCheckout(candidate,request,done){
  cloudStatus("Saved on this register · waiting to sync",true);done(true,"",false,true);
 }
 function cloudStatus(msg,fail){var x=document.getElementById("cloudStatus"),orderStatus=document.getElementById("kb-save-status");x.textContent=msg;x.classList.toggle("error",!!fail);if(orderStatus)orderStatus.textContent=msg;}
-function cloudGate(msg,login){document.getElementById("cloudGate").classList.remove("hidden");document.getElementById("cloudMessage").textContent=msg;document.getElementById("cloudForm").style.display=login?"block":"none";}
+function cloudGate(msg){document.getElementById("cloudGate").classList.remove("hidden");document.getElementById("cloudMessage").textContent=msg;}
 function cloudUngate(){document.getElementById("cloudGate").classList.add("hidden");}
 async function cloudReq(path,opt){var r=await fetch(path,Object.assign({cache:"no-store",credentials:"same-origin"},opt||{}));var b={};try{b=await r.json();}catch(e){}return{ok:r.ok,status:r.status,body:b};}
 async function uploadCloud(){
@@ -702,7 +702,7 @@ async function uploadCloud(){
     if(wasOffline&&tab!=="pos")draw();
    }else if(r.status>=500){twConnectionLost();break;}
    else if(r.status===401){
-    twRevokeOfflineAccess();cloudOffline=true;cloudStatus("Sign in to sync this register",true);cloudGate("Sign in again to sync the bills saved on this register.",true);break;
+    twRevokeOfflineAccess();cloudOffline=true;cloudStatus("Shared access unavailable · retry",true);cloudGate("Could not connect to the shared workspace. Refresh to retry.");break;
    }else{
     var failedRequest=JSON.parse(sent);
     if(!rebased&&cloudBase&&(failedRequest.offline||failedRequest.checkoutId||(cloudOfflineBatch&&failedRequest.billing))&&r.body.code==="VERSION_CONFLICT"){
@@ -782,7 +782,7 @@ async function cloudStart(){
  cloudGate("Connecting to online demo…",false);
  try{var r=await cloudReq("/api/session",{signal:AbortSignal.timeout(4500)});if(r.ok){applyStaffSession(r.body);await cloudLoad();return;}if(r.status>=500)throw Error("Cloud unavailable");
  if(r.status===401)twRevokeOfflineAccess();
- cloudGate("Enter your username and password to access the shared database.",true);cloudStatus("Sign in",true);
+ cloudGate("Unable to open the shared workspace. Refresh to retry.");cloudStatus("Connection unavailable",true);
  }catch(err){
   var profile=twOfflineProfile();
   if(profile&&(!err.status||err.status>=500)){
@@ -793,15 +793,9 @@ async function cloudStart(){
     ensureReferenceModel();cloudReady=true;twConnectionLost();draw();cloudUngate();return;
    }
   }
-  cloudGate("Cloud service unavailable. An online sign-in is needed to prepare this register.",true);cloudStatus("Unavailable",true);
+  cloudGate("Shared restaurant service is unavailable. Check your connection and refresh.");cloudStatus("Unavailable",true);
  }
 }
-document.getElementById("cloudForm").addEventListener("submit",async function(ev){
- ev.preventDefault();var x=document.getElementById("cloudKey"),error=document.getElementById("cloudError");error.textContent="";
- try{var r=await cloudReq("/api/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:document.getElementById("cloudUsername").value.trim(),password:x.value})});
- if(!r.ok){error.textContent=r.body.error||"Incorrect username or password";return;}applyStaffSession(r.body);x.value="";await cloudLoad();
- }catch(err){error.textContent="Unable to sign in: "+err.message;}
-});
 function twRevokeOfflineAccess(){
  try{localStorage.removeItem(twDesktopProfileKey);}catch(error){}
 }
@@ -835,7 +829,8 @@ window.addEventListener("offline",function(){if(cloudReady){twConnectionLost();i
 
 var baseCloudSettings=settings;
 function staffAccountView(){
- return '<div class="panel"><h2 class="panel-title">Signed in</h2><p>'+e(staffUsername)+" · "+e(staffRole)+'</p><button class="btn" data-cloud="logout">Sign out</button></div>';
+ if(staffUsername==="shared-workspace")return '<div class="panel"><h2 class="panel-title">Shared workspace</h2><p>No sign-in required. Changes sync to the shared restaurant database.</p></div>';
+ return '<div class="panel"><h2 class="panel-title">Staff session</h2><p>'+e(staffUsername)+" · "+e(staffRole)+'</p><button class="btn" data-cloud="logout">Sign out</button></div>';
 }
 settings=function(){
  return (staffRole==="owner"?baseCloudSettings():baseCloudSettings().replace(/<button\b[^>]*data-action="restore"[^>]*>[^<]*<\/button>/g,""))+staffAccountView()+twDesktopView()+'<div class="panel" style="margin-top:18px"><h2 class="panel-title">Staff Activity</h2><p class="sub">Server-recorded activity across all locations.</p><button class="btn" data-staff="audit">Load audit history</button><div id="tw-staff-audit"></div></div>'+
@@ -891,7 +886,7 @@ document.addEventListener("click",function(event){
 },true);
 document.addEventListener("click",async function(ev){var b=ev.target.closest("button[data-cloud]");if(!b)return;ev.preventDefault();ev.stopImmediatePropagation();
  if(b.dataset.cloud==="reload"){if(!await uxConfirm("Discard local unsynced changes and load the shared database? Export a backup first if needed."))return;cloudReady=false;cloudConflict=false;try{await cloudLoad();}catch(err){uxAlert(err.message);}}
- if(b.dataset.cloud==="logout"){if(cloudDirty||cloudBusy){showToast("Sync this register before signing out.");return;}if(cloudOffline){showToast("Connect to the network before signing out.");return;}if(twOwnOfflineProfile())localStorage.removeItem(twDesktopProfileKey);await cloudReq("/api/logout",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});cloudReady=false;cloudGate("Signed out. Enter your username and password to return.",true);cloudStatus("Sign in",true);}
+ if(b.dataset.cloud==="logout"){if(cloudDirty||cloudBusy){showToast("Sync this register before signing out.");return;}if(cloudOffline){showToast("Connect to the network before signing out.");return;}if(twOwnOfflineProfile())localStorage.removeItem(twDesktopProfileKey);await cloudReq("/api/logout",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});cloudReady=false;await cloudStart();}
 },true);
 
 
@@ -921,7 +916,7 @@ async function refreshFromCloud(){
  try{
   var version=cloudVersion;
   var r=await cloudReq("/api/state?since="+version,{signal:AbortSignal.timeout(5000)});
-  if(r.status===401){twRevokeOfflineAccess();cloudStatus("Sign in to sync this register",true);cloudGate("Sign in again to continue syncing this register.",true);return;}
+  if(r.status===401){twRevokeOfflineAccess();cloudStatus("Shared access unavailable · retry",true);cloudGate("Could not refresh the shared workspace. Refresh to retry.");return;}
   if(r.status>=500){twConnectionLost();return;}
   if(!r.ok||cloudBusy||cloudDirty||cloudConflict||cloudVersion!==version)return;
   var wasOffline=cloudOffline;cloudOffline=false;cloudRetryAfter=0;twRenewOfflineProfile();
