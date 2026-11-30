@@ -1,5 +1,6 @@
 import {closeDueBusinessDays,parseRestaurantSnapshot} from "./day-end";
 import {normalizeRestaurantNames} from "./restaurant-name";
+import {normalizeMenuNameCodes} from "./menu-name-code";
 import {createOwnerResetController} from "./owner-reset";
 import {runRestaurantDeletionSmoke} from "./restaurant-deletion-smoke";
 import {answerAppQuestion} from "./ai-chat";
@@ -239,8 +240,9 @@ async function runAutomaticDayEnd() {
     if (!rows.length) return;
     const current=rows[0],state=parseRestaurantSnapshot(current.payload);
     const renamed=normalizeRestaurantNames(state);
+    const nameCodesAdded=normalizeMenuNameCodes(state);
     const due=closeDueBusinessDays(state,new Date());
-    if (!due.length&&!renamed) return;
+    if (!due.length&&!renamed&&!nameCodesAdded) return;
     const saved=await db.unsafe(
       "UPDATE demo_snapshots SET payload=$1::jsonb,version=version+1,updated_at=now() WHERE account_key='owner' AND version=$2 RETURNING version",
       [JSON.stringify(state),Number(current.version)]
@@ -248,6 +250,7 @@ async function runAutomaticDayEnd() {
     if (saved.length) {
       if(due.length)console.log("Auto business day ended for "+due.join(", "));
       if(renamed)console.log("Normalized legacy restaurant name to Pritam Fast Food.");
+      if(nameCodesAdded)console.log("Backfilled menu name codes in shared snapshot.");
       return;
     }
   }
@@ -409,6 +412,7 @@ Bun.serve({port:Number(Bun.env.PORT||3000),async fetch(req,server){
   let v=b?.version,state=b?.state;
   if(!Number.isSafeInteger(v)||v<0||state?.schema!==1||!Array.isArray(state.restaurants)||(state.restaurants.length<1||state.restaurants.length>50||!state.restaurants.some(r=>r&&r.active!==false))||!Array.isArray(state.bills)||!Array.isArray(state.employees)||!Array.isArray(state.closings)||!state.menus||!Number.isSafeInteger(state.seq))return res({error:"Invalid demo schema"},422);
   normalizeRestaurantNames(state);
+  normalizeMenuNameCodes(state);
   try{const status=await ownerReset.status();
    if(status.deletedRestaurants.some(item=>state.restaurants.some(r=>r.id===item.id)))return res({error:"Backup contains a permanently deleted restaurant. It cannot be restored.",code:"RESTAURANT_DELETED"},410);
    const requestId=b.requestId;
