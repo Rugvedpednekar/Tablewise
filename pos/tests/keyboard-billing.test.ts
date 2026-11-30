@@ -64,7 +64,7 @@ function harness(popupAllowed=true,opts:{parcel?:boolean, deferCheckout?:boolean
   }:null
  };
  const outer=source.replace(/\}\)\(\);\s*$/,
-   "return {kb,screen,pick,paint,key,action,invoice,saveQty,openPreview,printAndComplete,enterView,enterAdd,lookup,aggregateReceiptLines,taxRateLabel,"+
+   "return {kb,screen,pick,paint,key,action,invoice,matches,saveQty,openPreview,printAndComplete,enterView,enterAdd,lookup,aggregateReceiptLines,taxRateLabel,"+
    "getDraw:function(){return draw;},getSaveBill:function(){return saveBill;},getCart:function(){return cart;},getActiveOrder:function(){return activeOrderId;},getTable:function(){return tableId;}};})();");
  if(outer===source)throw Error("Could not instrument keyboard billing source");
  const params=["document","window","tab","selected","sectionId","tableId","activeOrderId","cart","data","draw","printBill","saveBill",
@@ -968,4 +968,36 @@ test("Parcel P-1 can have ordinary bill no 2 without consuming its P-sequence",(
  expect(invoice.parcelSeq).toBe(1);
  expect(invoice.parcelDayId).toBe("day1");
  expect(invoice.tableName).toBe("P-1");
+});
+
+test("Typing PTM searches stored Name Codes and retains multiple matching items",()=>{
+ const h=harness();
+ const common={category:"Meals",active:true,available:true,price:11000,sectionPrices:{s1:11000}};
+ h.data.menus.r1.push(
+  {...common,id:"p1",code:"101",name:"Paneer Tikka Masala",nameCode:"PTM"},
+  {...common,id:"p2",code:"102",name:"Paneer Tawa Masala",nameCode:"PTM"},
+  {...common,id:"p3",code:"103",name:"Paneer Tandoori Masala",nameCode:"PTM"}
+ );
+ h.obj.kb.search="PTM";
+ const results=h.obj.matches();
+ expect(results.map((m:any)=>m.code)).toEqual(["101","102","103"]);
+ h.obj.kb.step="search";h.obj.kb.cursor=1;h.obj.paint();
+ expect(h.obj.screen()).toContain("Paneer Tawa Masala");
+ expect(h.obj.screen()).toContain("#102 · PTM");
+ h.key("Enter");
+ expect(h.obj.kb.step).toBe("qty");
+ expect(h.active()).toBe("kb-qty");
+ h.key("Enter");
+ expect(h.cart().map((x:any)=>x.code)).toEqual(["102"]);
+});
+test("Name abbreviation searches include first digits for Veg 65 and preserve numeric lookup",()=>{
+ const h=harness();
+ h.data.menus.r1.push({id:"v65",code:"265",name:"Veg 65",nameCode:"V6",
+  category:"Snacks",active:true,available:true,price:6500,sectionPrices:{s1:6500}});
+ h.obj.kb.search="v6";
+ expect(h.obj.matches().map((m:any)=>m.code)).toEqual(["265"]);
+ h.obj.kb.search="265";
+ expect(h.obj.matches().map((m:any)=>m.name)).toEqual(["Veg 65"]);
+ h.obj.kb.search="Veg 65";
+ expect(h.obj.matches().map((m:any)=>m.code)).toEqual(["265"]);
 });
