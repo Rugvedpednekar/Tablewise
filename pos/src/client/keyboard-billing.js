@@ -8,7 +8,14 @@ function current(){return tab==="pos"&&!!document.getElementById("twkb");}
 function eligible(){return tab==="pos"&&!!document.querySelector("#content .fl-billing");}
 function menu(){return (data.menus[selected]||[]).filter(function(m){return m.active!==false&&m.available!==false&&sectionPrice(m,sectionId)!==null;});}
 function findCode(code){return menu().find(function(m){return String(m.code).toLowerCase()===String(code).trim().toLowerCase();});}
-function matches(){var s=kb.search.toLowerCase();return menu().filter(function(m){return (m.name+" "+m.code+" "+(m.category||"")).toLowerCase().includes(s);}).slice(0,150);}
+function matches(){
+ var s=kb.search.trim().toLowerCase();
+ return menu().filter(function(m){
+  var code=m.nameCode||(typeof window.twGenerateNameCode==="function"?window.twGenerateNameCode(m.name):"");
+  return (String(m.name||"")+" "+String(m.code||"")+" "+String(m.category||"")).toLowerCase().includes(s)||
+   String(code).toLowerCase().includes(s);
+ }).slice(0,150);
+}
 function qty(n){n=Number(n);return Number.isInteger(n)&&n>=1&&n<=999?n:null;}
 function total(){try{return calculatePreview();}catch(ex){return null;}}
 function detail(){var t=(data.tables[selected]||[]).find(function(v){return v.id===tableId;});
@@ -67,7 +74,9 @@ if(kb.step==="search"){
  '<div class="kb-touch-controls kb-touch-search">'+button('← Back to Item Code','search-back')+'</div>'+
  '<div class="kb-results" role="listbox" aria-label="Matching menu items">'+(matches().map(function(m,i){var active=i===kb.cursor;
 return '<button type="button" role="option" aria-selected="'+active+'" class="'+(active?'kb-on kb-current':'')+
- '" data-kba="choose" data-index="'+i+'"><span><b>'+e(m.name)+'</b><small>#'+e(m.code)+' · '+e(m.category||"")+'</small></span><strong>'+
+ '" data-kba="choose" data-index="'+i+'"><span><b>'+e(m.name)+'</b><small>#'+e(m.code)+
+ ' · '+e(m.nameCode||(typeof window.twGenerateNameCode==="function"?window.twGenerateNameCode(m.name):""))+
+ ' · '+e(m.category||"")+'</small></span><strong>'+
  money(sectionPrice(m,sectionId))+'</strong></button>';}).join("")||'<p class="kb-empty">No matching items</p>')+'</div></section></div>';
 }
 if(kb.step==="shift"){
