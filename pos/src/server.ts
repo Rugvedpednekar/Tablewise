@@ -196,18 +196,25 @@ function staffReady(){
  })().catch(error=>{staffInit=null;throw error;});
  return staffInit;
 }
+// The shared restaurant workspace is intentionally accessible without sign-in.
+// Anonymous visitors receive MANAGER access for regular restaurant workflows, never
+// OWNER access. Existing signed owner sessions and PIN-protected reset controls stay intact.
+function sharedWorkspaceIdentity():StaffIdentity{
+ return {username:"shared-workspace",role:"manager"};
+}
 async function auth(req):Promise<StaffIdentity|null>{
  const token=(req.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookie+"="))?.slice(cookie.length+1)||"";
- const fields=token.split("."), exp=fields[0], sig=fields.at(-1);
- if(!/^\d{13}$/.test(exp)||Number(exp)<=Date.now()||!sig||!same(sig,sign(fields.slice(0,-1).join("."))))return null;
- if(fields.length===2)return {username:user,role:"owner"}; // Existing owner sessions.
- if(fields.length!==4)return null;
+ if(!token)return sharedWorkspaceIdentity();
+ const fields=token.split("."),exp=fields[0],sig=fields.at(-1);
+ if(!/^\d{13}$/.test(exp)||Number(exp)<=Date.now()||!sig||!same(sig,sign(fields.slice(0,-1).join("."))))return sharedWorkspaceIdentity();
+ if(fields.length===2)return {username:user,role:"owner"}; // Existing signed owner sessions.
+ if(fields.length!==4)return sharedWorkspaceIdentity();
  const [,username,role]=fields;
- if(role==="owner")return username===user?{username,role}:null;
- if(role!=="cashier"&&role!=="manager")return null;
+ if(role==="owner")return username===user?{username,role}:sharedWorkspaceIdentity();
+ if(role!=="cashier"&&role!=="manager")return sharedWorkspaceIdentity();
  await staffReady();
  const accounts=await db.unsafe("SELECT role FROM demo_staff WHERE username=$1 AND active",[username]);
- return accounts[0]?.role===role?{username,role}:null;
+ return accounts[0]?.role===role?{username,role}:sharedWorkspaceIdentity();
 }
 async function loginIdentity(username, password):Promise<StaffIdentity|null>{
  if(typeof username!=="string"||typeof password!=="string"||password.length>128)return null;
