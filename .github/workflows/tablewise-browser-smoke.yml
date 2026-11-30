@@ -48,6 +48,26 @@ jobs:
               return {routeText:(document.querySelector('#crumb')?.textContent||'').slice(0,60),rootClass:root?.className||'none',floorPresent:!!c.querySelector('.fl-table-grid'),editorPresent:!!c.querySelector('#twkb'),tableCount:c.querySelectorAll('.fl-table-grid button').length,inputs:input,tableButtons,headText:(c.innerText||'').slice(0,300)};
             });
             console.log('BILLING_ROUTE',JSON.stringify(inspection));
+            if(inspection.floorPresent){
+              const number=inspection.tableButtons[0]?.name?.match(/^\\d+/)?.[0]||'1';
+              const input=page.locator('#flTableInput');
+              await input.fill(number);
+              await input.press('Enter',{timeout:10000});
+              await page.waitForTimeout(400);
+              const keyboard=await page.locator('#twkb').count();
+              console.log('NUMBER_ENTER_BILLING',JSON.stringify({number,keyboard}));
+              if(!keyboard)process.exitCode=1;
+              if(keyboard){
+                await page.locator('#twkb button[data-kba=floor]').first().click();
+                const second=inspection.tableButtons[1]?.name?.match(/^\\d+/)?.[0]||number;
+                await page.locator('#flTableInput').fill(second);
+                await page.locator('#tw-open-table-action').click();
+                await page.waitForTimeout(400);
+                const byButton=await page.locator('#twkb').count();
+                console.log('OPEN_TABLE_BUTTON_BILLING',JSON.stringify({number:second,keyboard:byButton}));
+                if(!byButton)process.exitCode=1;
+              }
+            }
             console.log('ERRORS',JSON.stringify(errors.slice(0,8)));
             await browser.close();
             if(!inspection.floorPresent&&!inspection.editorPresent)process.exitCode=1;
