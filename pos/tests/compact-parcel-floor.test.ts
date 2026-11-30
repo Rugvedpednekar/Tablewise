@@ -153,10 +153,32 @@ test("Missing parcel token is not allowed to accidentally start a new order",()=
  expect(h.logs.clicks).toHaveLength(0);
  expect(h.logs.toasts.at(-1)).toContain("No pending parcel P-8");
 });
-test("Existing numeric table shortcuts are not intercepted",()=>{
+test("Number Enter opens an empty table in Billing without saving a ghost order",()=>{
  const h=harness();
  h.input.value="21";const r=h.key("Enter");
- expect(r.result).toBe(false);expect(h.input.value).toBe("21");
+ expect(r).toEqual({result:true,prevented:1,stopped:1});
+ expect(h.input.value).toBe("");
+ expect(h.api.getSelection()).toMatchObject({tableId:"t21",sectionId:"s1",activeOrderId:"",cart:[]});
+ expect(h.logs.oldDraw).toBe(1);
+ expect(h.logs.saves).toBe(0);
+ expect(h.data.orders).toHaveLength(0);
+});
+test("Number Enter resumes an occupied table and saved cart",()=>{
+ const h=harness();
+ h.data.orders.push({id:"o21",restaurantId:"r1",sectionId:"s1",tableId:"t21",status:"open",cart:[{id:"m1",code:"7",name:"Masala Dosa",qty:2,price:8000}]});
+ h.input.value="21";const r=h.key("Enter");
+ expect(r.result).toBe(true);
+ expect(h.api.getSelection()).toMatchObject({tableId:"t21",activeOrderId:"o21",cart:[{id:"m1",qty:2}]});
+ expect(h.logs.saves).toBe(0);
+});
+test("Missing table number is rejected without touching state",()=>{
+ const h=harness();
+ h.input.value="999";const r=h.key("Enter");
+ expect(r.result).toBe(true);
+ expect(h.api.getSelection().tableId).toBe("");
+ expect(h.logs.oldDraw).toBe(0);
+ expect(h.logs.toasts.at(-1)).toContain("unavailable");
+ expect(h.logs.saves).toBe(0);
 });
 test("Shared host captures parcel keys ahead of the legacy P hotkey",()=>{
  expect(index).toContain('window.twFloorParcelShortcut==="function"&&window.twFloorParcelShortcut(ev)');
