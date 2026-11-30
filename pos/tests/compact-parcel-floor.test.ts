@@ -413,3 +413,21 @@ test("A matching saved parcel remains visible while unrelated legacy buttons are
  expect(ghost.hidden).toBe(true);
  expect(h.parcelButtons.map((b:any)=>b.textContent)).toEqual(["P-2"]);
 });
+
+test("Rerendering a saved parcel does not rewrite identical text or retrigger the floor observer",()=>{
+ const h=harness();
+ h.add("o-stable","2026-11-28T09:00:00Z");
+ h.api.ensureNumbers();
+ const button=h.pendingButton("o-stable");
+ let display=button.textContent,writes=0;
+ Object.defineProperty(button,"textContent",{
+  get(){return display;},
+  set(next){writes++;display=next;},
+  configurable:true
+ });
+ h.api.renderFloor();
+ expect(display).toBe("P-1");
+ expect(writes).toBe(1);
+ h.api.renderFloor();
+ expect(writes).toBe(1); // No childList mutation on unchanged label
+});
