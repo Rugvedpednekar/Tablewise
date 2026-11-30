@@ -16,7 +16,7 @@ function harness(){
   focus:()=>{logs.focused=true;},
   parentElement:{textContent:"Table number",querySelectorAll:()=>[input]}
  };
- const parcelButtons:any[]=[],tableButtons:any[]=[];
+ const parcelButtons:any[]=[],tableButtons:any[]=[],ghostButtons:any[]=[];
  const parcels:any={
   querySelectorAll:(selector:string)=>selector==='button[data-fl="parcel-open"]'?parcelButtons:[],
   replaceChildren:(...nodes:any[])=>{
@@ -27,7 +27,7 @@ function harness(){
  const newParcel:any={textContent:"+ New parcel",click:()=>logs.clicks.push("new")};
  const floor:any={
   querySelector:(q:string)=>q===".fl-parcels"?parcels:q===".fl-table-grid"?tables:null,
-  querySelectorAll:(q:string)=>q==="input"?[input]:q==="button"?[newParcel]:
+  querySelectorAll:(q:string)=>q==="input"?[input]:q==="button"?[newParcel,...ghostButtons]:
    q==='.fl-parcels button[data-fl="parcel-open"]'?parcelButtons:[]
  };
  const doc:any={
@@ -77,7 +77,7 @@ function harness(){
   const result=window.twFloorParcelShortcut(ev);
   return {result,prevented,stopped};
  }
- return {api,data,logs,input,window,doc,add,pendingButton,key,floor,parcelButtons,tableButtons};
+ return {api,data,logs,input,window,doc,add,pendingButton,key,floor,parcelButtons,tableButtons,ghostButtons};
 }
 test("Occupied table cards match the red outline size and free tiles remain hidden",()=>{
  const h=harness();
@@ -365,4 +365,29 @@ test("Parcel counter respects the reserved business day rather than the wall-clo
  h.api.ensureNumbers();
  expect(h.data.orders[0].parcelDayId).toBe("business-day-next");
  expect(h.data.orders[0].parcelSeq).toBe(1);
+});
+
+test("Stale P-1...P-6 legacy buttons are hidden when pending count is zero",()=>{
+ const h=harness();
+ const ghosts=[1,2,3,4,1,2].map((n,i)=>({
+  textContent:"P-"+n,hidden:false,dataset:{},getAttribute:()=>null
+ }));
+ h.ghostButtons.push(...ghosts);
+ h.api.renderFloor();
+ expect(h.parcelButtons).toHaveLength(0);
+ expect(ghosts.every(g=>g.hidden)).toBe(true);
+ expect(h.data.orders).toHaveLength(0);
+ expect(h.logs.style).toContain('button[hidden]{display:none!important}');
+});
+test("A matching saved parcel remains visible while unrelated legacy buttons are hidden",()=>{
+ const h=harness();
+ h.add("live","2026-11-28T09:00:00Z");
+ h.data.orders[0].parcelSeq=2;h.data.orders[0].parcelDayId="r1d1";
+ const live={textContent:"P-2",hidden:false,dataset:{orderId:"live"},getAttribute:()=>null};
+ const ghost={textContent:"P-1",hidden:false,dataset:{},getAttribute:()=>null};
+ h.ghostButtons.push(live,ghost);
+ h.api.renderFloor();
+ expect(live.hidden).toBe(false);
+ expect(ghost.hidden).toBe(true);
+ expect(h.parcelButtons.map((b:any)=>b.textContent)).toEqual(["P-2"]);
 });
