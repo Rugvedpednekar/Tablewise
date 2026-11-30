@@ -15,7 +15,8 @@ css.textContent=[
  "#content .fl-root:not(.fl-billing) .fl-table-grid>button :is(small,span){font-size:11px!important;max-width:100%;overflow:hidden!important;text-overflow:ellipsis!important}",
  // Free tables are reachable by typing the table number; only active orders show tiles.
  "#content .fl-root:not(.fl-billing) .fl-table-grid>button:not(.tw-table-occupied):not(.occupied):not([data-status='occupied']){display:none!important}",
- "#content .fl-root:not(.fl-billing) .fl-parcels{display:grid!important;grid-template-columns:repeat(auto-fill,110px)!important;justify-content:start!important;align-items:start!important;gap:12px!important;background:transparent!important;border:0!important;box-shadow:none!important}",
+ "#content .fl-root:not(.fl-billing) button[hidden]{display:none!important}",
+"#content .fl-root:not(.fl-billing) .fl-parcels{display:grid!important;grid-template-columns:repeat(auto-fill,110px)!important;justify-content:start!important;align-items:start!important;gap:12px!important;background:transparent!important;border:0!important;box-shadow:none!important}",
  "#content .fl-root:not(.fl-billing) .fl-parcels>button[data-fl='parcel-open']{box-sizing:border-box!important;width:110px!important;min-width:110px!important;max-width:110px!important;height:68px!important;min-height:68px!important;max-height:68px!important;padding:9px 10px!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;border:1px solid #4aa48a!important;border-radius:9px!important;background:#193b38!important;color:#f3fff8!important;box-shadow:none!important;font-size:20px!important;font-weight:850!important;letter-spacing:.3px!important}",
  "#content .fl-root:not(.fl-billing) .fl-parcels>button[data-fl='parcel-open']:hover{background:#21664e!important;border-color:#71dfaa!important}",
  "#content .fl-root:not(.fl-billing) .fl-parcels .tw-parcel-card-number{font-size:19px!important;font-weight:850!important;color:inherit!important}",
@@ -217,8 +218,11 @@ function renderFloor(){
   lookup.setAttribute("aria-label","Table number or P parcel number");
   lookup.setAttribute("placeholder","Table no. / P / P1");
  }
- var parcels=floor.querySelector(".fl-parcels");if(!parcels)return;
  var orders=readPending(),tokens=displayNumbers();
+ var validIds=new Set(orders.map(function(o){return String(o.id);}));
+ // Scrub stale legacy P cards even if the floor uses another container name.
+ scrubStaleParcelButtons(floor,validIds);
+ var parcels=floor.querySelector(".fl-parcels");if(!parcels)return;
  var existing=Array.from(parcels.querySelectorAll('button[data-fl="parcel-open"]'));
  var used=new Set();
  var cards=orders.map(function(order,i){
