@@ -1,0 +1,56 @@
+name: Tablewise read-only browser smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pos/src/client/**'
+      - 'pos/src/server.ts'
+      - '.github/workflows/tablewise-browser-smoke.yml'
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install headless browser
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Check live table navigation without writing data
+        run: |
+          node <<'NODE'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            const page=await browser.newPage({viewport:{width:1280,height:800}});
+            let errors=[];
+            page.on('pageerror',err=>{errors.push(err.message);console.log('PAGEERROR',err.message.slice(0,500));});
+            page.on('console',msg=>{if(msg.type()==='error')console.log('CONSOLEERROR',msg.text().slice(0,500));});
+            page.on('requestfailed',req=>{if(req.url().includes('/api/'))console.log('REQUESTFAILED',new URL(req.url()).pathname);});
+            await page.route('**/api/**',route=>{
+              if(['GET','HEAD','OPTIONS'].includes(route.request().method()))return route.continue();
+              return route.fulfill({status:409,contentType:'application/json',body:'{"error":"Smoke test is read-only"}'});
+            });
+            await page.goto('https://tablewise-demo-production.up.railway.app/',{waitUntil:'domcontentloaded',timeout:45000});
+            await page.waitForTimeout(4000);
+            console.log('STARTUP',{gate:await page.locator('#cloudGate').getAttribute('class'),nav:await page.locator('button[data-route=pos]').count(),errorCount:errors.length});
+            await page.locator('.sidebar button[data-route=pos]').first().click({timeout:10000});
+            await page.waitForTimeout(1400);
+            const inspection=await page.evaluate(()=>{
+              const c=document.querySelector('#content');
+              const root=c?.querySelector('.fl-root');
+              const input=[...c.querySelectorAll('input')].map(e=>({id:e.id,placeholder:e.placeholder,visible:!!e.getClientRects().length}));
+              const tableButtons=[...c.querySelectorAll('.fl-table-grid button')].slice(0,7).map(e=>({name:(e.innerText||'').slice(0,40),visible:!!e.getClientRects().length}));
+              return {routeText:(document.querySelector('#crumb')?.textContent||'').slice(0,60),rootClass:root?.className||'none',floorPresent:!!c.querySelector('.fl-table-grid'),editorPresent:!!c.querySelector('#twkb'),tableCount:c.querySelectorAll('.fl-table-grid button').length,inputs:input,tableButtons,headText:(c.innerText||'').slice(0,300)};
+            });
+            console.log('BILLING_ROUTE',JSON.stringify(inspection));
+            console.log('ERRORS',JSON.stringify(errors.slice(0,8)));
+            await browser.close();
+            if(!inspection.floorPresent&&!inspection.editorPresent)process.exitCode=1;
+            if(errors.length)process.exitCode=1;
+          })().catch(e=>{console.error('SMOKE_FATAL',e.stack);process.exitCode=1});
+          NODE
