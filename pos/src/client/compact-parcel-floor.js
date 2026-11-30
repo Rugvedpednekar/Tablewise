@@ -97,9 +97,19 @@ function ensureNumbers(opts){
  });
  return changed;
 }
+function hasSavedParcelItems(order){
+ // Legacy reservations may be missing cart altogether. A reserved P token
+ // alone must never count as a pending order or render a clickable card.
+ if(!order||!Array.isArray(order.cart))return false;
+ return order.cart.some(function(line){
+  if(!line||typeof line!=="object")return false;
+  var quantity=Number(line.qty??line.quantity??1);
+  return Number.isFinite(quantity)&&quantity>0&&
+   !!(line.id||line.code||line.name||line.itemId);
+ });
+}
 function isEmptyParcel(order){
- return isTakeaway(order)&&order.status==="open"&&
-  Array.isArray(order.cart)&&order.cart.length===0;
+ return isTakeaway(order)&&order.status==="open"&&!hasSavedParcelItems(order);
 }
 function cleanupEmptyParcels(){
  var floor=findFloor();if(!floor)return 0;
@@ -120,8 +130,12 @@ function cleanupEmptyParcels(){
  return stale.length;
 }
 function readPending(){
+ var seen=new Set();
  var list=parcelOrders().filter(function(o){
-  return o.status==="open"&&!isEmptyParcel(o);
+  if(o.status!=="open"||!hasSavedParcelItems(o))return false;
+  var key=String(o.id||"");
+  if(!key||seen.has(key))return false;
+  seen.add(key);return true;
  });
  return list.sort(function(a,b){return String(a.createdAt||"").localeCompare(String(b.createdAt||""));});
 }
@@ -180,6 +194,19 @@ function applyTableNumbers(floor){
   btn.setAttribute("aria-label","Open occupied table "+table.name);
  });
 }
+function scrubStaleParcelButtons(floor,validIds){
+ // Legacy floor layouts can leave P-1 etc. outside .fl-parcels even when the
+ // heading's pending count is zero. Hide orphan labels instead of modifying
+ // invoice/order history. Valid card click targets are preserved.
+ if(!floor||typeof floor.querySelectorAll!=="function")return;
+ Array.from(floor.querySelectorAll("button")).forEach(function(button){
+  if(!/^P-\d+$/i.test(String(button.textContent||"").trim()))return;
+  var id=String(button.dataset?.twParcelOrderId||button.dataset?.orderId||
+   button.dataset?.id||button.getAttribute("data-order-id")||"");
+  var valid=!!id&&validIds.has(id);
+  if(!valid)button.hidden=true;
+ });
+}
 function renderFloor(){
  var floor=findFloor();if(!floor)return;
  cleanupEmptyParcels();
@@ -220,14 +247,22 @@ function renderFloor(){
   return btn;
  });
  if(typeof parcels.replaceChildren==="function"){
-  if(cards.length)parcels.replaceChildren.apply(parcels,cards);
-  else {
+  var next=cards;
+  if(!next.length){
    var empty=document.createElement("span");
    empty.className="tw-empty-parcel-message";
    empty.textContent="No open parcel orders.";
-   parcels.replaceChildren(empty);
+   next=[empty];
   }
+  // Do not replace unchanged children; that would cause observer feedback.
+  var now=Array.from(parcels.children||[]);
+  if(now.length!==next.length||now.some(function(node,i){
+    if(node===next[i])return false;
+    return !(node.className==="tw-empty-parcel-message"&&
+      next[i].className==="tw-empty-parcel-message");
+  }))parcels.replaceChildren.apply(parcels,next);
  }
+ scrubStaleParcelButtons(floor,new Set(orders.map(function(o){return String(o.id);})));
 }
 function openPendingParcel(orderId){
  var order=(data.orders||[]).find(function(o){return String(o.id)===String(orderId)&&o.status==="open"&&isTakeaway(o)&&!isEmptyParcel(o);});
@@ -342,5 +377,20 @@ draw=function(){
  var result=previousDraw.apply(this,arguments);
  renderFloor();return result;
 };
+// Some injected legacy floor components update asynchronously after draw.
+// Reconcile their child-list changes without producing a DOM mutation loop.
+if(typeof MutationObserver==="function"){
+ var pending=false;
+ var observer=new MutationObserver(function(){
+  if(pending)return;
+  pending=true;
+  Promise.resolve().then(function(){
+   pending=false;
+   if(tab==="pos")renderFloor();
+  });
+ });
+ var root=document.getElementById("content");
+ if(root)observer.observe(root,{subtree:true,childList:true});
+}
 renderFloor();
 })();
