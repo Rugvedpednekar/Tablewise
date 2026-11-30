@@ -272,6 +272,46 @@ test("P Enter reserves a parcel number only upon opening the new order",()=>{
  expect(h.logs.clicks).toEqual(["new"]);
 });
 
+
+test("Legacy P-n orders with missing cart do not appear despite retained sequence numbers",()=>{
+ const h=harness();
+ h.add("legacy-missing","2026-11-28T09:00:00Z");
+ const order=h.data.orders[0];
+ delete order.cart;
+ order.parcelSeq=1;order.parcelDayId="r1d1";order.label="P-1";
+ h.api.renderFloor();
+ expect(h.parcelButtons).toHaveLength(0);
+ expect(order.status).toBe("void");
+ expect(order.voidReason).toBe("Empty parcel abandoned");
+ expect(h.api.nextOrderCandidate(1)).toBeNull();
+});
+test("A parcel placeholder with empty or zero-quantity lines is not pending",()=>{
+ const h=harness();
+ h.add("zero","2026-11-28T09:00:00Z");
+ h.data.orders[0].cart=[{id:"m1",qty:0,price:100}];
+ h.data.orders[0].parcelSeq=1;h.data.orders[0].parcelDayId="r1d1";
+ h.api.renderFloor();
+ expect(h.parcelButtons).toHaveLength(0);
+ expect(h.data.orders[0].status).toBe("void");
+});
+test("Valid saved orders survive ghost-card reconciliation",()=>{
+ const h=harness();
+ h.add("real","2026-11-28T09:00:00Z");
+ h.data.orders[0].parcelSeq=2;h.data.orders[0].parcelDayId="r1d1";
+ h.api.renderFloor();
+ expect(h.parcelButtons.map((b:any)=>b.textContent)).toEqual(["P-2"]);
+ expect(h.data.orders[0].status).toBe("open");
+ expect(h.logs.saves).toBe(0);
+});
+test("Repeated floor rendering does not duplicate a pending parcel card",()=>{
+ const h=harness();
+ h.add("first","2026-11-28T09:00:00Z");
+ h.data.orders[0].parcelSeq=1;h.data.orders[0].parcelDayId="r1d1";
+ h.api.renderFloor();h.api.renderFloor();h.api.renderFloor();
+ expect(h.parcelButtons).toHaveLength(1);
+ expect(h.parcelButtons[0].textContent).toBe("P-1");
+});
+
 test("Empty P-1 to P-4 reservations are voided and removed from Open Parcel Orders",()=>{
  const h=harness();
  for(let n=1;n<=4;n++){
