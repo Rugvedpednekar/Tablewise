@@ -320,12 +320,12 @@ function newParcel(floor){
 }
 // Empty table cards stay hidden, but table-number entry must always open billing.
 function cleanTableNumber(value){
- return String(value==null?"":value).trim().replace(/^(?:table|t)[\\s-]*/i,"").replace(/^0+(?=\\d)/,"");
+ return String(value==null?"":value).trim().replace(/^(?:table|t)[\s-]*/i,"").replace(/^0+(?=\d)/,"");
 }
 function openTableByNumber(value){
  if(tab!=="pos")return false;
  var n=cleanTableNumber(value);
- if(!/^\\d+$/.test(n)){showToast("Enter a valid table number.");return false;}
+ if(!/^\d+$/.test(n)){showToast("Enter a valid table number.");return false;}
  var sections=data.sections&&data.sections[selected]||[];
  var all=Array.isArray(data.tables&&data.tables[selected])?data.tables[selected]:[];
  var valid=all.filter(function(t){return t&&t.active!==false&&sections.some(function(sec){return sec&&sec.id===t.sectionId&&sec.kind==="dine-in"&&sec.active!==false;});});
@@ -395,7 +395,7 @@ window.twFloorParcelShortcut=function(ev){
   jump(v);return true;
  }
  // Numeric Enter is handled before unreliable legacy global shortcuts.
- if(key==="Enter"&&focused&&/^\\s*\\d+\\s*$/.test(input.value)){
+ if(key==="Enter"&&focused&&/^\s*\d+\s*$/.test(input.value)){
   ev.preventDefault();ev.stopImmediatePropagation();
   var tableNumber=input.value;input.value="";
   openTableByNumber(tableNumber);return true;
