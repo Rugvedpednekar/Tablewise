@@ -880,7 +880,7 @@ var oldDraw=draw;draw=function(){
  }
  var content=document.getElementById("content");
  if(!content){if(legacyError)throw legacyError;return result;}
- if(eligible()||legacyError){
+ if(eligible()||(tab==="pos"&&!!(tableId||activeOrderId))||legacyError){
   try{
    reset();content.innerHTML=screen();refocus();
   }catch(error){
