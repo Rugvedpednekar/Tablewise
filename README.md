@@ -1,29 +1,7 @@
-# Pritam Fast Food Website 🍽️
+# Tablewise — Restaurant POS
 
-A modern, responsive website for **Pritam Fast Food (Goregaon East, Mumbai)** with a dedicated **Menu page** that supports:
-- 🔎 Search dishes instantly
-- ↕️ Sort by price (Low → High / High → Low)
-- 🧭 Category filters for quick browsing
-- 📍 Google Maps embed + contact details
+Independent restaurant management application. The public Pritam Fast Food website and offline Android app are separate projects.
 
-Built using **HTML + CSS + JavaScript** and designed to be hosted on **GitHub Pages**.
+The application remains in `pos/` to preserve the existing Railway root directory and CI paths. See [pos/README.md](pos/README.md) for configuration, local development and deployment. Keep production environment variables and PostgreSQL intact. Some deployment-specific extension values may still be required; see the application README.
 
----
-
-## 🌐 Live Demo
-After enabling GitHub Pages, your site will be available at:
-
-- `https://<your-username>.github.io/<repo-name>/`
-
-Example:
-- `https://yourname.github.io/pritam-fast-food-website/`
-
----
-
-## ✅ Pages Included
-- **index.html** — Home (About, Services, Contact, Map)
-- **menu.html** — Full menu (Search + Filters + Sort by price)
-
----
-
-## 📁 Project Structure
+Run tests from `pos/` with `bun test`. Do not commit production credentials or data.
