@@ -9,7 +9,7 @@
  draw=function(){
   previous.apply(this,arguments);clearTimeout(timer);const seq=++generation;
   if(tab!=="websiteOrders")return;
-  const outlet=selected,root=document.getElementById("content");root.replaceChildren();
+  let outlet=selected;const root=document.getElementById("content");root.replaceChildren();
   const title=node("h2","Website Orders · "+selectedName());root.append(title);
   const info=node("p","Loading website orders…");root.append(info);
   const controls=node("div");root.append(controls);
@@ -22,7 +22,7 @@
     const r=await request("/api/website-orders?outlet="+encodeURIComponent(outlet));
     if(seq!==generation||tab!=="websiteOrders")return;
     if(!r.ok){info.textContent=r.body.error||"Unable to load orders";list.replaceChildren();return;}
-    if(!r.body.connection){const linked=(r.body.linked||[]).filter(id=>data.restaurants.some(x=>x.id===id));if(linked.length===1&&linked[0]!==selected){selected=linked[0];const pick=document.getElementById("restaurant");if(pick)pick.value=selected;draw();return;}if(linked.length){info.textContent="Website orders are linked to "+linked.map(id=>data.restaurants.find(x=>x.id===id).name).join(", ")+". Select it above.";list.replaceChildren();timer=setTimeout(load,15000);return;}}
+    if(!r.body.connection&&(r.body.linked||[]).length){const linked=r.body.linked;const known=linked.find(id=>data.restaurants.some(x=>x.id===id));if(known&&known!==selected){selected=known;const pick=document.getElementById("restaurant");if(pick)pick.value=selected;draw();return;}outlet=linked[0];return load();}
     info.textContent=r.body.orders.length+" orders · Payment not collected online"+(r.body.connection?.last_error?' · '+r.body.connection.last_error:r.body.connection?.last_synced_at?' · Last synced '+new Date(r.body.connection.last_synced_at).toLocaleTimeString(): ' · Connection not configured');list.replaceChildren();
     for(const order of r.body.orders){
      const card=node("section");card.className="panel";card.append(node("h3",order.reference+" · "+order.status));
