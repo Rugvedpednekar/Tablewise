@@ -1,3 +1,4 @@
+import {websiteBridge} from "./website-bridge";
 import {closeDueBusinessDays,parseRestaurantSnapshot} from "./day-end";
 import {normalizeRestaurantNames} from "./restaurant-name";
 import {normalizeMenuNameCodes} from "./menu-name-code";
@@ -160,6 +161,11 @@ new Function(offlineReconcile);
 const desktopWorkspace=await Bun.file(new URL("./client/desktop-workspace.js",import.meta.url)).text();
 new Function(desktopWorkspace);
 html=html.replace(ownerBoot,()=>offlineReconcile+"\n"+desktopWorkspace+"\n"+ownerBoot);
+if(Bun.env.PRITAM_BRIDGE_SECRET){
+ const websiteOrdersClient=await Bun.file(new URL("./client/website-orders.js",import.meta.url)).text();
+ new Function(websiteOrdersClient);
+ html=html.replace(ownerBoot,()=>websiteOrdersClient+"\n"+ownerBoot);
+}
 const desktopAssets=new Map([
  ["/desktop-worker.js","text/javascript; charset=utf-8"],
  ["/desktop-manifest.json","application/manifest+json"],
@@ -209,19 +215,19 @@ function staffReady(){
 function sharedWorkspaceIdentity():StaffIdentity{
  return {username:"shared-workspace",role:"manager"};
 }
-async function auth(req):Promise<StaffIdentity|null>{
+async function auth(req, strict=false):Promise<StaffIdentity|null>{
  const token=(req.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookie+"="))?.slice(cookie.length+1)||"";
- if(!token)return sharedWorkspaceIdentity();
+ if(!token)return (strict?null:sharedWorkspaceIdentity());
  const fields=token.split("."),exp=fields[0],sig=fields.at(-1);
- if(!/^\d{13}$/.test(exp)||Number(exp)<=Date.now()||!sig||!same(sig,sign(fields.slice(0,-1).join("."))))return sharedWorkspaceIdentity();
+ if(!/^\d{13}$/.test(exp)||Number(exp)<=Date.now()||!sig||!same(sig,sign(fields.slice(0,-1).join("."))))return (strict?null:sharedWorkspaceIdentity());
  if(fields.length===2)return {username:user,role:"owner"}; // Existing signed owner sessions.
- if(fields.length!==4)return sharedWorkspaceIdentity();
+ if(fields.length!==4)return (strict?null:sharedWorkspaceIdentity());
  const [,username,role]=fields;
- if(role==="owner")return username===user?{username,role}:sharedWorkspaceIdentity();
- if(role!=="cashier"&&role!=="manager")return sharedWorkspaceIdentity();
+ if(role==="owner")return username===user?{username,role}:(strict?null:sharedWorkspaceIdentity());
+ if(role!=="cashier"&&role!=="manager")return (strict?null:sharedWorkspaceIdentity());
  await staffReady();
  const accounts=await db.unsafe("SELECT role FROM demo_staff WHERE username=$1 AND active",[username]);
- return accounts[0]?.role===role?{username,role}:sharedWorkspaceIdentity();
+ return accounts[0]?.role===role?{username,role}:(strict?null:sharedWorkspaceIdentity());
 }
 async function loginIdentity(username, password):Promise<StaffIdentity|null>{
  if(typeof username!=="string"||typeof password!=="string"||password.length>128)return null;
@@ -317,6 +323,35 @@ Bun.serve({port:Number(Bun.env.PORT||3000),async fetch(req,server){
  try{actor=await auth(req);}catch(error){return res({error:"Session unavailable"},503);}
  if(path==="/api/session"&&req.method==="GET")return actor?res({authenticated:true,...actor}):res({authenticated:false},401);
  if(!actor)return res({error:"Authentication required"},401);
+ if(path==="/api/website-orders"||path==="/api/website-orders/status"||path==="/api/website-orders/catalog"){
+  const signed=await auth(req,true);
+  if(!signed||!["owner","manager"].includes(signed.role))return res({error:"Sign in with an owner or manager account"},401);
+  try{
+   if(path==="/api/website-orders"&&req.method==="GET"){
+    const pos_id=new URL(req.url).searchParams.get("outlet");
+    if(!pos_id||!/^[-A-Za-z0-9_]{1,90}$/.test(pos_id))return res({error:"Invalid outlet"},422);
+    return res({orders:await websiteBridge("orders",{pos_id})});
+   }
+   if(req.method!=="POST")return res({error:"Method not allowed"},405);
+   if(!origin(req))return res({error:"Origin rejected"},403);
+   const raw=await req.text();if(raw.length>4096)return res({error:"Request too large"},413);
+   let input;try{input=JSON.parse(raw)}catch{return res({error:"Invalid JSON"},400);}
+   const pos_id=input?.outlet;
+   if(typeof pos_id!=="string"||!/^[-A-Za-z0-9_]{1,90}$/.test(pos_id))return res({error:"Invalid outlet"},422);
+   if(path==="/api/website-orders/catalog"){
+    if(signed.role!=="owner")return res({error:"Owner required"},403);
+    await ready();
+    const [row]=await db.unsafe("SELECT version,payload::text AS payload FROM demo_snapshots WHERE account_key='owner'");
+    if(!row)return res({error:"No saved catalog"},409);
+    const snapshot=parseRestaurantSnapshot(row.payload),outlet=snapshot.restaurants.find(r=>r.id===pos_id);
+    if(!outlet)return res({error:"Outlet not found"},404);
+    const items=(snapshot.menus[pos_id]||[]).map(m=>({id:m.id,name:m.name,category:m.category,price:m.price,active:m.active===true}));
+    return res(await websiteBridge("catalog",{pos_id,version:Number(row.version),active:outlet.active!==false,items}));
+   }
+   if(typeof input.id!=="string"||!/^[a-f0-9-]{36}$/i.test(input.id)||!["accepted","rejected","preparing","ready","out_for_delivery","collected","delivered","cancelled"].includes(input.status)||!Number.isInteger(input.prep)||input.prep<5||input.prep>180)return res({error:"Invalid order update"},422);
+   return res(await websiteBridge("status",{pos_id,id:input.id,status:input.status,prep:input.prep}));
+  }catch(error){return res({error:"Website integration unavailable or order changed. Refresh and retry."},503);}
+ }
  const ownerOnly=(path.startsWith("/api/owner/")&&path!=="/api/owner/status")||path==="/api/restaurants/delete"||path==="/api/staff/accounts";
  const cashierAllowed=path==="/api/state"||path==="/api/logout";
  if((ownerOnly&&actor.role!=="owner")||(actor.role==="cashier"&&!cashierAllowed))return res({error:"This action requires a higher staff role"},403);
