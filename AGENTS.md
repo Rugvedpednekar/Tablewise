@@ -4,3 +4,4 @@
 - Keep website mappings explicit and owner-configured; synchronize only projected catalogs/settings using a timestamped HMAC and replay-safe request IDs, so unrelated POS/payroll records never reach the website.
 - Persist website order inboxes and status-command retries separately from POS snapshots and paid bills; acknowledgment follows database commit, so outages cannot lose orders or invent payment settlement.
 - Publish only an explicit exclusive-price section with consistent outlet GST; conflicting inclusive or per-item taxes fail closed rather than silently changing checkout totals.
+- Decode saved workspaces through `parseRestaurantSnapshot` before catalog publication, imports and mapping checks; existing PostgreSQL JSONB strings and object snapshots must behave identically without losing historical data.

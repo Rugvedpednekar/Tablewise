@@ -374,7 +374,7 @@ Bun.serve({port:Number(Bun.env.PORT||3000),async fetch(req,server){
     if(!row)return res({error:"Save your Tablewise workspace first"},409);
     if(input.sync_catalog!==undefined&&typeof input.sync_catalog!=='boolean')return res({error:"Invalid catalog synchronization setting"},422);
     if(input.sync_catalog===true)projectWebsiteCatalog(row.payload,pos_id,settings,input.price_section);
-    else if(!row.payload?.restaurants?.some(r=>r.id===pos_id))return res({error:"Saved Tablewise restaurant not found"},404);
+    else if(!parseRestaurantSnapshot(row.payload).restaurants.some(r=>r.id===pos_id))return res({error:"Saved Tablewise restaurant not found"},404);
     if(!Array.isArray(input.managers)||input.managers.length>100||input.managers.some(u=>typeof u!=='string'||!/^[a-z0-9_-]{3,40}$/.test(u)))return res({error:"Invalid manager assignments"},422);
     await staffReady();
     await websiteSync.link(pos_id,input.website_outlet_id,settings,input.price_section,input.managers,input.sync_catalog===true);

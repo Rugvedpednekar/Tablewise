@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { websiteBridge } from './website-bridge';
+import { parseRestaurantSnapshot } from './day-end';
 
 export function projectWebsiteCatalog(snapshot: any, pos_id: string, settings: any, section: string, allowArchive = false) {
+ snapshot = parseRestaurantSnapshot(snapshot);
  const outlet = snapshot.restaurants?.find((r: any) => r.id === pos_id);
  if (!outlet && allowArchive) return {pos_id,active:false,items:[],settings:{...settings,active:false}};
  if (!outlet) throw new Error('Saved Tablewise restaurant not found');
@@ -18,6 +20,7 @@ export function projectWebsiteCatalog(snapshot: any, pos_id: string, settings: a
 }
 
 export function importWebsiteMenuIntoSnapshot(snapshot: any, pos_id: string, source: any) {
+ snapshot = parseRestaurantSnapshot(snapshot);
  if(!snapshot.restaurants?.some((r:any)=>r.id===pos_id)||!Array.isArray(source.items)||source.items.length>2000)throw new Error('Invalid website menu import');
  const state=structuredClone(snapshot),sectionId=pos_id+'-website';
  state.sections??={};state.sections[pos_id]??=[];
