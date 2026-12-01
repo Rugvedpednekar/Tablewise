@@ -22,6 +22,7 @@
     const r=await request("/api/website-orders?outlet="+encodeURIComponent(outlet));
     if(seq!==generation||tab!=="websiteOrders")return;
     if(!r.ok){info.textContent=r.body.error||"Unable to load orders";list.replaceChildren();return;}
+    if(!r.body.connection){const linked=(r.body.linked||[]).filter(id=>data.restaurants.some(x=>x.id===id));if(linked.length===1&&linked[0]!==selected){selected=linked[0];const pick=document.getElementById("restaurant");if(pick)pick.value=selected;draw();return;}if(linked.length){info.textContent="Website orders are linked to "+linked.map(id=>data.restaurants.find(x=>x.id===id).name).join(", ")+". Select it above.";list.replaceChildren();timer=setTimeout(load,15000);return;}}
     info.textContent=r.body.orders.length+" orders · Payment not collected online"+(r.body.connection?.last_error?' · '+r.body.connection.last_error:r.body.connection?.last_synced_at?' · Last synced '+new Date(r.body.connection.last_synced_at).toLocaleTimeString(): ' · Connection not configured');list.replaceChildren();
     for(const order of r.body.orders){
      const card=node("section");card.className="panel";card.append(node("h3",order.reference+" · "+order.status));

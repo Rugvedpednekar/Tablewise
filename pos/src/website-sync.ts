@@ -156,6 +156,7 @@ export function createWebsiteSync(db: any, bridge = websiteBridge, enabled = () 
   const [row]=await db.unsafe('SELECT website_outlet_id,settings,price_section,sync_catalog,last_error,last_synced_at,(SELECT coalesce(jsonb_agg(username),\'[]\'::jsonb) FROM tw_website_access a WHERE a.pos_id=l.pos_id) AS managers FROM tw_website_links l WHERE pos_id=$1',[pos_id]);
   return row?{...row,settings:decodeWebsiteJson(row.settings),managers:decodeWebsiteJson(row.managers)}:null;
  }
+ async function linkedOutlets(username: string, role: string) { await ready(); const rows=role==='owner'?await db.unsafe('SELECT pos_id FROM tw_website_links ORDER BY pos_id'):await db.unsafe('SELECT a.pos_id FROM tw_website_access a JOIN demo_staff s ON s.username=a.username WHERE a.username=$1 AND s.active AND s.role=\'manager\' ORDER BY a.pos_id',[username]); return rows.map((r: any)=>String(r.pos_id)); }
  async function canAccess(pos_id: string, username: string, role: string) { if(role==='owner')return true; if(role!=='manager')return false; await ready(); return (await db.unsafe('SELECT 1 FROM tw_website_access a JOIN demo_staff s ON s.username=a.username WHERE a.pos_id=$1 AND a.username=$2 AND s.active AND s.role=\'manager\'',[pos_id,username])).length===1; }
  async function importMenu(pos_id:string,outlet_id:string){
   await ready();
@@ -176,5 +177,5 @@ export function createWebsiteSync(db: any, bridge = websiteBridge, enabled = () 
   await cycle();
   return {ok:true,items:source.items.length,section:imported.sectionId,connection:await configuration(pos_id)};
  }
- return {ready,link,orders,command,cycle,configuration,canAccess,importMenu};
+ return {ready,link,orders,command,cycle,configuration,canAccess,linkedOutlets,importMenu};
 }

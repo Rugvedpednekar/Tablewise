@@ -346,7 +346,8 @@ Bun.serve({port:Number(Bun.env.PORT||3000),async fetch(req,server){
     const pos_id=new URL(req.url).searchParams.get("outlet");
     if(!pos_id||!/^[-A-Za-z0-9_]{1,90}$/.test(pos_id))return res({error:"Invalid outlet"},422);
     if(!await websiteSync.canAccess(pos_id,signed.username,signed.role))return res({error:"This outlet is not assigned to your staff account"},403);
-    return res({orders:await websiteSync.orders(pos_id),connection:await websiteSync.configuration(pos_id)});
+    const connection=await websiteSync.configuration(pos_id);
+    return res({orders:connection?await websiteSync.orders(pos_id):[],connection,linked:connection?[pos_id]:await websiteSync.linkedOutlets(signed.username,signed.role)});
    }
    if(path==="/api/website-orders/config"&&req.method==="GET"){
     if(signed.role!=="owner")return res({error:"Owner required"},403);
