@@ -1,3 +1,4 @@
+import { importPritamMenu } from "./pritam-photo-menu";
 import {websiteBridge} from "./website-bridge";
 import {closeDueBusinessDays,parseRestaurantSnapshot} from "./day-end";
 import {normalizeRestaurantNames} from "./restaurant-name";
@@ -286,6 +287,7 @@ const automaticDayEndTimer=setInterval(() => {
 },30000);
 automaticDayEndTimer.unref?.();
 runAutomaticDayEnd().catch(err => console.error("Auto day-end startup:",err.message));
+(async()=>{try{await ready();const result=await importPritamMenu(db);console.info("Pritam photographed menu import:",JSON.stringify(result));}catch(err){console.error("Pritam photographed menu import failed:",err?.message||String(err));}})();
 
 const ownerReset=createOwnerResetController({db,ready,photosReady,checkOwnerPassword:p=>checkLogin(user,p)});
 // Verify deletion using a real PostgreSQL transaction containing two fake
