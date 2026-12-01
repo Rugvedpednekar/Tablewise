@@ -9,14 +9,14 @@
  // Accepted website orders become open, unpaid parcel orders; billing happens when staff completes them.
  function openWebsiteParcel(outlet,order){
   data.orders=data.orders||[];
-  const existing=data.orders.find(o=>o.websiteOrderId===order.id);if(existing)return existing;
+  const existing=data.orders.find(o=>o.websiteOrderId===order.id||o.id==="o-web-"+order.id)||(data.bills||[]).find(b=>b.checkoutOrderId==="o-web-"+order.id);if(existing)return existing;
   const menu=data.menus[outlet]||[],missing=[];
-  const lines=(order.items||[]).map(i=>{const m=menu.find(x=>x.id===i.external_item_id);if(!m){missing.push(i.name);return null;}return{id:m.id,name:m.name,code:m.code,price:i.price_paise,qty:i.quantity};}).filter(Boolean);
+  const lines=(order.items||[]).map(i=>{const m=menu.find(x=>x.id===i.external_item_id);if(!m){missing.push(i.name);return null;}return{id:m.id,name:m.name,code:m.code,price:i.price_paise,qty:i.quantity,note:[i.customization&&i.customization!=="Regular"?i.customization:"",i.instructions||""].filter(Boolean).join(" · ")};}).filter(Boolean);
   if(missing.length)throw Error("Not in the Tablewise menu: "+missing.join(", "));
   const sec=(data.sections[outlet]||[]).find(x=>x.id===outlet+"-website")||(data.sections[outlet]||[]).find(x=>x.kind==="takeaway");
   if(!sec)throw Error("Add a takeaway section first");
   const old=JSON.stringify(data),now=new Date().toISOString(),day=getOpenDay(true);
-  const o={id:cloudOffline?"o-"+crypto.randomUUID():"o"+data.seq++,restaurantId:outlet,sectionId:sec.id,tableId:"",status:"open",label:"Parcel",websiteOrderId:order.id,websiteReference:order.reference,websiteType:order.order_type,note:"Website "+order.reference+" · "+order.name+" · "+order.mobile+(order.instructions?" · "+order.instructions:""),parcelDayId:day.id,parcelDay:day.date,createdAt:now,updatedAt:now,cart:lines};
+  const o={id:"o-web-"+order.id,customer:{name:order.name,mobile:order.mobile,address:order.address||null},websiteInstructions:order.instructions||"",websiteTotalPaise:order.total_paise,paymentStatus:"unpaid",restaurantId:outlet,sectionId:sec.id,tableId:"",status:"open",label:"Parcel",websiteOrderId:order.id,websiteReference:order.reference,websiteType:order.order_type,note:"Website "+order.reference+" · "+order.name+" · "+order.mobile+(order.instructions?" · "+order.instructions:""),parcelDayId:day.id,parcelDay:day.date,createdAt:now,updatedAt:now,cart:lines};
   data.orders.push(o);
   if(typeof window.twParcelOrderNumber==="function"&&outlet===selected)window.twParcelOrderNumber(o,day);
   if(!saveTheData(old))throw Error("Could not save the parcel");
@@ -41,6 +41,7 @@
     if(!r.ok){info.textContent=r.body.error||"Unable to load orders";list.replaceChildren();return;}
     if(!r.body.connection&&(r.body.linked||[]).length){const linked=r.body.linked;const known=linked.find(id=>data.restaurants.some(x=>x.id===id));if(known&&known!==selected){selected=known;const pick=document.getElementById("restaurant");if(pick)pick.value=selected;draw();return;}outlet=linked[0];return load();}
     info.textContent=r.body.orders.length+" orders · Payment not collected online"+(r.body.connection?.last_error?' · '+r.body.connection.last_error:r.body.connection?.last_synced_at?' · Last synced '+new Date(r.body.connection.last_synced_at).toLocaleTimeString(): ' · Connection not configured');list.replaceChildren();
+    const recover=r.body.orders.filter(o=>['accepted','preparing','ready','out_for_delivery'].includes(o.status)&&!(data.orders||[]).some(x=>x.websiteOrderId===o.id));let recovered=0;for(const o of recover){try{openWebsiteParcel(outlet,o);recovered++;}catch(e){info.textContent='Could not open '+o.reference+' for billing: '+e.message;}}if(recovered)showToast(recovered+' accepted website order'+(recovered>1?'s':'')+' added to Open Parcel Orders');
     for(const order of r.body.orders){
      const card=node("section");card.className="panel";card.append(node("h3",order.reference+" · "+order.status));
      card.append(node("p",order.order_type+(order.scheduled?" · "+new Date(order.pickup_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"")));
