@@ -1,60 +1,43 @@
-import {test,expect} from "bun:test";
-import {readFileSync} from "node:fs";
-import {createHmac} from "node:crypto";
+import { test, expect } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
+import { enforceSecureConfiguration } from '../src/secure-configuration';
 
-const server=readFileSync(new URL("../src/server.ts",import.meta.url),"utf8");
-const html=readFileSync(new URL("../src/client/index.html",import.meta.url),"utf8");
-const stub=server.match(/function sharedWorkspaceIdentity\(\):StaffIdentity\{[\s\S]*?\n\}\nasync function auth\(req\):Promise<StaffIdentity\|null>\{[\s\S]*?\n\}/)?.[0];
-if(!stub)throw Error("Shared workspace authentication implementation missing");
-const runtime=stub
- .replace("function sharedWorkspaceIdentity():StaffIdentity","function sharedWorkspaceIdentity()")
- .replace("async function auth(req):Promise<StaffIdentity|null>","async function auth(req)");
-const secret="test-secret";
-const cookie="tw_demo_session";
-const user="test-owner";
-const db:any={unsafe:async()=>[]};
-const auth=new Function("cookie","user","sign","same","staffReady","db",
-  runtime+";return auth;")(
- cookie,user,(s:string)=>createHmac("sha256",secret).update(s).digest("hex"),
- (a:string,b:string)=>a===b,async()=>{},db
-) as (req:Request)=>Promise<{username:string,role:string}|null>;
-function request(value=""){
- return new Request("https://pos.example.test/api/session",{headers:value?{cookie:"tw_demo_session="+value}:{}});
-}
-test("Shared website opens its manager workspace without sign-in cookies",async()=>{
- expect(await auth(request())).toEqual({username:"shared-workspace",role:"manager"});
+// Exercise the deployed server's actual session validator with the startup policy.
+const source = readFileSync(new URL('../src/server.ts', import.meta.url), 'utf8');
+const stub = source.match(/async function auth\(req, strict=false\):Promise<StaffIdentity\|null>\{[\s\S]*?\n\}/)?.[0];
+if (!stub) throw new Error('Session validator implementation missing');
+const runtime = stub.replace('async function auth(req, strict=false):Promise<StaffIdentity|null>', 'async function auth(req, strict=false)');
+const secret = 'test-only-signing-material-32-characters';
+const user = 'test-owner';
+const env = { DEMO_USERNAME: user, DEMO_PASSWORD_SCRYPT: 'a'.repeat(32) + ':' + 'b'.repeat(64), DEMO_SESSION_SECRET: secret, TABLEWISE_REQUIRE_LOGIN: 'false' };
+enforceSecureConfiguration(env);
+const sign = (value: string) => createHmac('sha256', secret).update(value).digest('hex');
+const validate = new Function('Bun', 'cookie', 'user', 'sign', 'same', 'staffReady', 'db', 'sharedWorkspaceIdentity', runtime + '; return auth;')(
+  { env }, 'tw_demo_session', user, sign, (a: string, b: string) => a === b,
+  async () => {}, { unsafe: async (_query: string, values: string[]) => values[0] === 'active-manager' ? [{ role: 'manager' }] : [] },
+  () => ({ username: 'shared-workspace', role: 'manager' }),
+) as (request: Request, strict?: boolean) => Promise<{ username: string; role: string } | null>;
+const request = (token = '') => new Request('https://pos.example.test/api/session', { headers: token ? { cookie: 'tw_demo_session=' + token } : {} });
+const token = (claims: string) => claims + '.' + sign(claims);
+
+test('Anonymous requests cannot inherit manager access', async () => {
+  expect(await validate(request(), false)).toBeNull();
 });
-test("Invalid or expired cookies never grant owner access",async()=>{
- for(const v of ["invalid","0.invalid","9999999999999.fake"]){
-  expect(await auth(request(v))).toEqual({username:"shared-workspace",role:"manager"});
- }
+test('Forged cookies do not grant owner or manager access', async () => {
+  for (const value of ['invalid', '0.invalid', '9999999999999.fake']) expect(await validate(request(value))).toBeNull();
 });
-test("Signed existing owner session still retains elevated owner identity",async()=>{
- const exp=String(Date.now()+600000),token=exp+"."+createHmac("sha256",secret).update(exp).digest("hex");
- expect(await auth(request(token))).toEqual({username:user,role:"owner"});
+test('Expired but correctly signed owner sessions are rejected', async () => {
+  expect(await validate(request(token(String(Date.now() - 1000))))).toBeNull();
 });
-test("Shared guest cannot invoke restricted owner or staff account routes",()=>{
- expect(server).toContain('const ownerOnly=(path.startsWith("/api/owner/")&&path!=="/api/owner/status")||path==="/api/restaurants/delete"||path==="/api/staff/accounts";');
- expect(server).toContain('(ownerOnly&&actor.role!=="owner")');
- expect(server).toContain('if(!origin(req))return res({error:"Origin rejected"},403);');
+test('Valid signed owner sessions retain owner access', async () => {
+  expect(await validate(request(token(String(Date.now() + 600000))))).toEqual({ username: user, role: 'owner' });
 });
-test("The shared workspace continues to use the existing database snapshot",()=>{
- expect(server).toContain("WHERE account_key='owner'");
- expect(server).toContain('stateForStaff(parseRestaurantSnapshot(rows[0].payload),actor.role)');
- expect(server).toContain('if(path==="/api/session"&&req.method==="GET")return actor?res({authenticated:true,...actor})');
+test('A signed manager token requires an active matching database account', async () => {
+  const expiry = Date.now() + 600000;
+  expect(await validate(request(token(expiry + '.active-manager.manager')))).toEqual({ username: 'active-manager', role: 'manager' });
+  expect(await validate(request(token(expiry + '.revoked-manager.manager')))).toBeNull();
 });
-test("No login or password form blocks the home page",()=>{
- expect(html).not.toContain('id="cloudForm"');
- expect(html).not.toContain('id="cloudUsername"');
- expect(html).not.toContain('id="cloudKey"');
- expect(html).not.toContain('document.getElementById("cloudForm")');
- expect(html).toContain("No sign-in required.");
- expect(html).toContain('async function cloudStart(){');
- expect(html).toContain('await cloudReq("/api/session"');
- expect(html).not.toContain("Enter your username and password");
-});
-test("Shared workspace settings do not offer a meaningless Sign Out control",()=>{
- expect(html).toContain('if(staffUsername==="shared-workspace")');
- expect(html).toContain('No sign-in required. Changes sync to the shared restaurant database.');
- expect(html).toContain('cloudReady=false;await cloudStart();');
+test('Signed unsupported roles are rejected', async () => {
+  expect(await validate(request(token((Date.now() + 600000) + '.test-user.admin')))).toBeNull();
 });
