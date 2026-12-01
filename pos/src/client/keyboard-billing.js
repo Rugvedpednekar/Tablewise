@@ -747,7 +747,7 @@ if(kb.mode==="view"){
  return;
 }
 if(kb.mode==="add"){
- if(id==="kb-code"&&/^[a-z]$/i.test(k)){stop();kb.step="search";kb.search=k;kb.cursor=0;paint();return;}
+ if(id==="kb-code"&&/^[a-z]$/i.test(k)){stop();kb.step="search";kb.search=k;kb.cursor=0;paint();var searchInput=document.getElementById("kb-search");if(searchInput&&typeof searchInput.setSelectionRange==="function")searchInput.setSelectionRange(kb.search.length,kb.search.length);return;}
  if(k==="Enter"){stop();return lookup();}
 }
 }

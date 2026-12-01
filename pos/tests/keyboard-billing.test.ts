@@ -40,7 +40,7 @@ function harness(popupAllowed=true,opts:{parcel?:boolean, deferCheckout?:boolean
    if(id==="twkb")return content.innerHTML.includes('id="twkb"')?{}:null;
    if(!inputs[id])inputs[id]={
     id,value:id==="kb-qty"?"1":"",dataset:{},textContent:"",innerHTML:"",
-    focus:()=>{activeId=id;},select:()=>{selects.push(id);},setSelectionRange:()=>{},selectionStart:0
+    focus:()=>{activeId=id;},select:()=>{selects.push(id);},setSelectionRange:function(start:number,end:number){this.selectionStart=start;this.selectionEnd=end;},selectionStart:0,selectionEnd:0
    };
    return inputs[id];
   }
@@ -108,7 +108,7 @@ function harness(popupAllowed=true,opts:{parcel?:boolean, deferCheckout?:boolean
   setConfirm:(v:boolean)=>confirmAnswer=v,confirmCalls:()=>confirmCalls,backCalls:()=>backCalls,backSnapshots,
   typeCode,getText,selects,toasts,selection:selectedRows,saved:()=>saved,printed:()=>printed,
   legacyConfirmCalls:()=>legacyConfirmCalls,receipt:()=>printedReceipt,
-    active:()=>activeId,cart:()=>obj.getCart(),currentTable:()=>obj.getTable()};
+    active:()=>activeId,caret:(id:string)=>document.getElementById(id).selectionStart,cart:()=>obj.getCart(),currentTable:()=>obj.getTable()};
 }
 
 test("Typing an exact numeric code immediately previews the item and rate before Enter",()=>{
@@ -1029,4 +1029,14 @@ test("Opening a selected dine-in table always shows Billing even without legacy 
  h.key("Enter");
  expect(h.active()).toBe("kb-qty");
  expect(h.data.bills).toHaveLength(0);
+});
+
+ test("Initial alphabet lands caret after the letter in both parcel and table search",()=>{
+ for(const parcel of [true,false]){
+  const h=harness(true,{parcel});
+  h.key("m");
+  expect(h.obj.kb.search).toBe("m");
+  expect(h.active()).toBe("kb-search");
+  expect(h.caret("kb-search")).toBe(1);
+ }
 });
