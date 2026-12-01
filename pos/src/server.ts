@@ -166,6 +166,11 @@ if(Bun.env.PRITAM_BRIDGE_SECRET){
  new Function(websiteOrdersClient);
  html=html.replace(ownerBoot,()=>websiteOrdersClient+"\n"+ownerBoot);
 }
+if(Bun.env.TABLEWISE_REQUIRE_LOGIN==="true"){
+ const loginClient=await Bun.file(new URL("./client/required-login.js",import.meta.url)).text();
+ new Function(loginClient);
+ html=html.replace(ownerBoot,()=>loginClient+"\n"+ownerBoot);
+}
 const desktopAssets=new Map([
  ["/desktop-worker.js","text/javascript; charset=utf-8"],
  ["/desktop-manifest.json","application/manifest+json"],
@@ -216,6 +221,7 @@ function sharedWorkspaceIdentity():StaffIdentity{
  return {username:"shared-workspace",role:"manager"};
 }
 async function auth(req, strict=false):Promise<StaffIdentity|null>{
+ if(Bun.env.TABLEWISE_REQUIRE_LOGIN==="true")strict=true;
  const token=(req.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookie+"="))?.slice(cookie.length+1)||"";
  if(!token)return (strict?null:sharedWorkspaceIdentity());
  const fields=token.split("."),exp=fields[0],sig=fields.at(-1);
