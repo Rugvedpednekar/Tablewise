@@ -6,6 +6,23 @@
  function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;}
  function button(text,fn){const b=node("button",text);b.className="btn";b.type="button";b.onclick=fn;return b;}
  async function request(path,body){return cloudReq(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});}
+ // Accepted website orders become open, unpaid parcel orders; billing happens when staff completes them.
+ function openWebsiteParcel(outlet,order){
+  data.orders=data.orders||[];
+  const existing=data.orders.find(o=>o.websiteOrderId===order.id);if(existing)return existing;
+  const menu=data.menus[outlet]||[],missing=[];
+  const lines=(order.items||[]).map(i=>{const m=menu.find(x=>x.id===i.external_item_id);if(!m){missing.push(i.name);return null;}return{id:m.id,name:m.name,code:m.code,price:i.price_paise,qty:i.quantity};}).filter(Boolean);
+  if(missing.length)throw Error("Not in the Tablewise menu: "+missing.join(", "));
+  const sec=(data.sections[outlet]||[]).find(x=>x.id===outlet+"-website")||(data.sections[outlet]||[]).find(x=>x.kind==="takeaway");
+  if(!sec)throw Error("Add a takeaway section first");
+  const old=JSON.stringify(data),now=new Date().toISOString(),day=getOpenDay(true);
+  const o={id:cloudOffline?"o-"+crypto.randomUUID():"o"+data.seq++,restaurantId:outlet,sectionId:sec.id,tableId:"",status:"open",label:"Parcel",websiteOrderId:order.id,websiteReference:order.reference,websiteType:order.order_type,note:"Website "+order.reference+" · "+order.name+" · "+order.mobile+(order.instructions?" · "+order.instructions:""),parcelDayId:day.id,parcelDay:day.date,createdAt:now,updatedAt:now,cart:lines};
+  data.orders.push(o);
+  if(typeof window.twParcelOrderNumber==="function"&&outlet===selected)window.twParcelOrderNumber(o,day);
+  if(!saveTheData(old))throw Error("Could not save the parcel");
+  return o;
+ }
+ window.twOpenWebsiteParcel=openWebsiteParcel;
  draw=function(){
   previous.apply(this,arguments);clearTimeout(timer);const seq=++generation;
   if(tab!=="websiteOrders")return;
@@ -32,10 +49,11 @@
      for(const item of order.items)card.append(node("p",item.quantity+" × "+item.name+" · "+(item.instructions||"")));
      card.append(node("p","₹"+(order.total_paise/100).toFixed(2)+" · "+order.payment_status));
      if(order.pending)card.append(node('p',order.pending.state==='failed'?'Update failed: '+order.pending.error:'Update pending: '+order.pending.status));
+     if(['accepted','preparing','ready','out_for_delivery'].includes(order.status)){const open=(data.orders||[]).find(o=>o.websiteOrderId===order.id);card.append(open?node('p','Billing: '+(open.status==='open'?'open parcel '+(open.parcelSeq?"P-"+open.parcelSeq:""):open.status)):button('Open for billing',()=>{try{openWebsiteParcel(outlet,order);draw();}catch(e){info.textContent=e.message;}}));}
      for(const status of (transitions[order.status]||[])){
       if(order.pending?.state==='pending')continue;
       if(status==="ready"&&order.order_type!=="pickup"||status==="out_for_delivery"&&order.order_type!=="delivery")continue;
-      card.append(button(status.replaceAll("_"," "),async()=>{if((status==="cancelled"||status==="rejected")&&!await uxConfirm("Confirm "+status+"?"))return;const r=await request("/api/website-orders/status",{outlet,id:order.id,status,prep:order.preparation_minutes});if(r.ok)draw();else info.textContent=r.body.error||"Update failed";}));
+      card.append(button(status.replaceAll("_"," "),async()=>{if((status==="cancelled"||status==="rejected")&&!await uxConfirm("Confirm "+status+"?"))return;const r=await request("/api/website-orders/status",{outlet,id:order.id,status,prep:order.preparation_minutes});if(!r.ok){info.textContent=r.body.error||"Update failed";return;}if(status==="accepted"){try{const p=openWebsiteParcel(outlet,order);showToast("Accepted · opened as "+(p.parcelSeq?"P-"+p.parcelSeq:p.label)+" for billing");}catch(e){info.textContent="Accepted, but not opened for billing: "+e.message;return;}}draw();}));
      }
      list.append(card);
     }
