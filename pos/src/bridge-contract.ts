@@ -5,7 +5,7 @@ const text = (value: unknown, max: number): value is string => typeof value === 
 const integer = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
 
 export function validateWebsiteSettings(value: unknown): Record<string, unknown> {
-  if (!record(value) || !text(value['name'],100) || !text(value['address'],500) || typeof value['phone']!=='string' || value['phone'].length>30 || typeof value['active']!=='boolean') throw new Error('Complete website outlet settings required');
+  if (!record(value) || !text(value['name'],100) || !text(value['address'],500) || typeof value['phone']!=='string' || value['phone'].length>100 || typeof value['active']!=='boolean') throw new Error('Complete website outlet settings required');
   const clean: Record<string, unknown>={name:value['name'],address:value['address'],phone:value['phone'],active:value['active']};
   for (const [key,min,max] of [['preparation_minutes',5,180],['schedule_days',1,30],['slot_capacity',1,100],['delivery_paise',0,100000],['gst_basis_points',0,3000],['grace_hours',1,168]] as const) {
     if (!integer(value[key],min,max)) throw new Error('Invalid website setting: '+key);
