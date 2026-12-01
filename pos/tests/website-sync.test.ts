@@ -9,7 +9,7 @@ const sql={
  begin:async (fn:(tx:any)=>Promise<unknown>)=>{await pg.exec('BEGIN');try{const r=await fn(sql);await pg.exec('COMMIT');return r;}catch(e){await pg.exec('ROLLBACK');throw e;}},
 };
 const settings={name:'Test restaurant',address:'Confirmed test restaurant address',phone:'02229270046',active:true,preparation_minutes:25,schedule_days:7,slot_capacity:8,delivery_paise:4000,gst_basis_points:500,grace_hours:24,hours:Array.from({length:7},(_,weekday)=>({weekday,opens:'08:00',closes:'24:00',closed:false})),zones:[{pin_code:'400063',radius_km:2,latitude:19.166096,longitude:72.852022}]};
-const snapshot={restaurants:[{id:'pos-test',name:'Test restaurant',active:true}],menus:{'pos-test':[{id:'item-42',name:'Dosa',category:'South Indian',price:9500,priceType:'exclusive',cgstBP:250,sgstBP:250,active:true,available:true,sectionPrices:{website:10500}}]}};
+const snapshot={bills:[],closings:[],openDays:{},branchSettings:{},restaurants:[{id:'pos-test',name:'Test restaurant',active:true}],menus:{'pos-test':[{id:'item-42',name:'Dosa',category:'South Indian',price:9500,priceType:'exclusive',cgstBP:250,sgstBP:250,active:true,available:true,sectionPrices:{website:10500}}]}};
 let unavailable=false, events:any[]=[],published:any[]=[],statusRequests:string[]=[];
 const bridge=async (action:string,payload:unknown,id?:string):Promise<any>=>{
  const clean=validateBridgePayload(action,payload);
@@ -59,6 +59,22 @@ test('Only explicitly assigned managers can access the linked outlet',async()=>{
  expect(await sync.canAccess('pos-test','other','manager')).toBe(false);
  expect(await sync.canAccess('pos-test','assigned','cashier')).toBe(false);
  expect(await sync.canAccess('pos-test','owner','owner')).toBe(true);
+});
+test('Legacy JSONB-string workspaces import and publish the same exact prices as object workspaces',()=>{
+ const source={settings,items:[{id:'central-m1',name:'Aam Ras',category:'snacks',price_paise:22000,available:true}]};
+ const imported=importWebsiteMenuIntoSnapshot(JSON.stringify(snapshot),'pos-test',source);
+ expect(imported.state.menus['pos-test']).toHaveLength(2);
+ expect(projectWebsiteCatalog(JSON.stringify(imported.state),'pos-test',settings,imported.sectionId).items).toEqual([{id:'web-central-m1',name:'Aam Ras',category:'snacks',price:22000,active:true}]);
+});
+test('Durable synchronization decodes the real legacy workspace representation',async()=>{
+ await pg.query('UPDATE demo_snapshots SET payload=$1::jsonb',[JSON.stringify(JSON.stringify(snapshot))]);
+ const legacy=createWebsiteSync(sql,bridge,()=>true);
+ await legacy.cycle();
+ expect(published).toHaveLength(1);
+ expect(published[0].items[0].price).toBe(10500);
+ const [connection]:any=await sql.unsafe('SELECT last_error FROM tw_website_links');
+ expect(connection.last_error).toBeNull();
+ await pg.query('UPDATE demo_snapshots SET payload=$1::jsonb',[JSON.stringify(snapshot)]);
 });
 test('Inbox commits before acknowledgment and retains a permanent identity on replay',async()=>{
  const order={id:'48b5f687-a3cb-443b-bf44-73986c890ef2',sequence:1,reference:'PF-123456789A',status:'received',payment_status:'unpaid',total_paise:11025,items:[{name:'Dosa',quantity:1,price_paise:10500}]};
