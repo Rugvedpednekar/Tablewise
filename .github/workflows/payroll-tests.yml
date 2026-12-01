@@ -10,5 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+      - name: Install locked test dependencies
+        run: cd pos && bun install --frozen-lockfile
       - name: Run Bun regression tests
         run: cd pos && bun test

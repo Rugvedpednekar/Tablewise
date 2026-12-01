@@ -4,11 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "bun run src/server.ts",
-    "dev": "bun --watch run src/server.ts",
+    "start": "bun run src/secure-start.ts",
+    "dev": "bun --watch run src/secure-start.ts",
     "test": "bun test"
   },
   "engines": {
     "bun": ">=1.2.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1"
   }
 }

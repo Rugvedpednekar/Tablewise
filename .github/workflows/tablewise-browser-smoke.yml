@@ -20,57 +20,37 @@ jobs:
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
-      - name: Check live table navigation without writing data
+      - name: Check live staff sign-in and anonymous access restrictions
         run: |
           node <<'NODE'
           const {chromium}=require('playwright');
           (async()=>{
             const browser=await chromium.launch({headless:true});
             const page=await browser.newPage({viewport:{width:1280,height:800}});
-            let errors=[];
-            page.on('pageerror',err=>{errors.push(err.message);console.log('PAGEERROR',err.message.slice(0,500));});
-            page.on('console',msg=>{if(msg.type()==='error')console.log('CONSOLEERROR',msg.text().slice(0,500));});
-            page.on('requestfailed',req=>{if(req.url().includes('/api/'))console.log('REQUESTFAILED',new URL(req.url()).pathname);});
+            let errorCount=0;
+            page.on('pageerror',()=>{errorCount++;});
             await page.route('**/api/**',route=>{
               if(['GET','HEAD','OPTIONS'].includes(route.request().method()))return route.continue();
               return route.fulfill({status:409,contentType:'application/json',body:'{"error":"Smoke test is read-only"}'});
             });
-            await page.goto('https://tablewise-demo-production.up.railway.app/',{waitUntil:'domcontentloaded',timeout:45000});
-            await page.waitForTimeout(4000);
-            console.log('STARTUP',{gate:await page.locator('#cloudGate').getAttribute('class'),nav:await page.locator('button[data-route=pos]').count(),errorCount:errors.length});
-            await page.locator('.sidebar button[data-route=pos]').first().click({timeout:10000});
-            await page.waitForTimeout(1400);
-            const inspection=await page.evaluate(()=>{
-              const c=document.querySelector('#content');
-              const root=c?.querySelector('.fl-root');
-              const input=[...c.querySelectorAll('input')].map(e=>({id:e.id,placeholder:e.placeholder,visible:!!e.getClientRects().length}));
-              const tableButtons=[...c.querySelectorAll('.fl-table-grid button')].slice(0,7).map(e=>({name:(e.innerText||'').slice(0,40),visible:!!e.getClientRects().length}));
-              return {routeText:(document.querySelector('#crumb')?.textContent||'').slice(0,60),rootClass:root?.className||'none',floorPresent:!!c.querySelector('.fl-table-grid'),editorPresent:!!c.querySelector('#twkb'),tableCount:c.querySelectorAll('.fl-table-grid button').length,inputs:input,tableButtons,headText:(c.innerText||'').slice(0,300)};
-            });
-            console.log('BILLING_ROUTE',JSON.stringify(inspection));
-            if(inspection.floorPresent){
-              const number=inspection.tableButtons[0]?.name?.match(/^\\d+/)?.[0]||'1';
-              const input=page.locator('#flTableInput');
-              await input.fill(number);
-              await input.press('Enter',{timeout:10000});
-              await page.waitForTimeout(400);
-              const keyboard=await page.locator('#twkb').count();
-              console.log('NUMBER_ENTER_BILLING',JSON.stringify({number,keyboard}));
-              if(!keyboard)process.exitCode=1;
-              if(keyboard){
-                await page.locator('#twkb button[data-kba=floor]').first().click();
-                const second=inspection.tableButtons[1]?.name?.match(/^\\d+/)?.[0]||number;
-                await page.locator('#flTableInput').fill(second);
-                await page.locator('#tw-open-table-action').click();
-                await page.waitForTimeout(400);
-                const byButton=await page.locator('#twkb').count();
-                console.log('OPEN_TABLE_BUTTON_BILLING',JSON.stringify({number:second,keyboard:byButton}));
-                if(!byButton)process.exitCode=1;
-              }
+            const base='https://tablewise-demo-production.up.railway.app';
+            let secured=false;
+            for(let attempt=0;attempt<24;attempt++){
+              const response=await page.request.get(base+'/api/session');
+              if(response.status()===401){secured=true;break;}
+              await new Promise(resolve=>setTimeout(resolve,5000));
             }
-            console.log('ERRORS',JSON.stringify(errors.slice(0,8)));
+            if(!secured)throw new Error('Deployment did not require staff sign-in');
+            for(const path of ['/api/state','/api/website-orders?outlet=r1','/api/owner/status','/api/payroll/photos']){
+              const response=await page.request.get(base+path);
+              if(response.status()!==401)throw new Error('Unsigned request was not rejected: '+path);
+            }
+            await page.goto(base,{waitUntil:'domcontentloaded',timeout:45000});
+            await page.getByRole('textbox',{name:'Username'}).waitFor({state:'visible',timeout:15000});
+            await page.getByRole('button',{name:'Sign in',exact:true}).waitFor({state:'visible'});
+            if(!await page.locator('input[type=password]').isVisible())throw new Error('Password field is missing');
+            if(errorCount)throw new Error('Sign-in page raised an unexpected error');
+            console.log('Staff sign-in visible; anonymous customer, payroll and workspace access rejected');
             await browser.close();
-            if(!inspection.floorPresent&&!inspection.editorPresent)process.exitCode=1;
-            if(errors.length)process.exitCode=1;
           })().catch(e=>{console.error('SMOKE_FATAL',e.stack);process.exitCode=1});
           NODE

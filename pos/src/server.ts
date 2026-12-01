@@ -1,7 +1,10 @@
+import {websiteBridge} from "./website-bridge";
 import {closeDueBusinessDays,parseRestaurantSnapshot} from "./day-end";
 import {normalizeRestaurantNames} from "./restaurant-name";
 import {normalizeMenuNameCodes} from "./menu-name-code";
 import {createOwnerResetController} from "./owner-reset";
+import {createWebsiteSync,projectWebsiteCatalog} from "./website-sync";
+import {validateWebsiteSettings} from "./bridge-contract";
 import {runRestaurantDeletionSmoke} from "./restaurant-deletion-smoke";
 import {answerAppQuestion} from "./ai-chat";
 import {cashierUpdate, preservesManagerHistory, staffEvents, stateForStaff, validateCheckout, type StaffIdentity} from "./staff-access";
@@ -160,6 +163,18 @@ new Function(offlineReconcile);
 const desktopWorkspace=await Bun.file(new URL("./client/desktop-workspace.js",import.meta.url)).text();
 new Function(desktopWorkspace);
 html=html.replace(ownerBoot,()=>offlineReconcile+"\n"+desktopWorkspace+"\n"+ownerBoot);
+if(Bun.env.PRITAM_BRIDGE_SECRET){
+ const websiteOrdersClient=await Bun.file(new URL("./client/website-orders.js",import.meta.url)).text();
+ const websiteSettingsClient=await Bun.file(new URL("./client/website-settings.js",import.meta.url)).text();
+ new Function(websiteSettingsClient);
+ new Function(websiteOrdersClient);
+ html=html.replace(ownerBoot,()=>websiteSettingsClient+"\n"+websiteOrdersClient+"\n"+ownerBoot);
+}
+if(Bun.env.TABLEWISE_REQUIRE_LOGIN==="true"){
+ const loginClient=await Bun.file(new URL("./client/required-login.js",import.meta.url)).text();
+ new Function(loginClient);
+ html=html.replace(ownerBoot,()=>loginClient+"\n"+ownerBoot);
+}
 const desktopAssets=new Map([
  ["/desktop-worker.js","text/javascript; charset=utf-8"],
  ["/desktop-manifest.json","application/manifest+json"],
@@ -177,6 +192,9 @@ new Function(clientScript);
 import { SQL } from "bun";
 import {createHash,createHmac,randomBytes,timingSafeEqual,scryptSync} from "node:crypto";
 const db=new SQL(Bun.env.DATABASE_URL,{max:4});
+const websiteSync=createWebsiteSync(db);
+const websiteSyncTimer=setInterval(()=>websiteSync.cycle().catch(()=>console.error('Website synchronization retry pending')),15000);
+websiteSyncTimer.unref?.();
 const secret=Bun.env.DEMO_SESSION_SECRET,user=Bun.env.DEMO_USERNAME,hash=Bun.env.DEMO_PASSWORD_SCRYPT;
 if(!secret||!user||!hash)throw Error("Login configuration missing");
 const [salt,digest]=hash.split(":");
@@ -209,19 +227,20 @@ function staffReady(){
 function sharedWorkspaceIdentity():StaffIdentity{
  return {username:"shared-workspace",role:"manager"};
 }
-async function auth(req):Promise<StaffIdentity|null>{
+async function auth(req, strict=false):Promise<StaffIdentity|null>{
+ if(Bun.env.TABLEWISE_REQUIRE_LOGIN==="true")strict=true;
  const token=(req.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(cookie+"="))?.slice(cookie.length+1)||"";
- if(!token)return sharedWorkspaceIdentity();
+ if(!token)return (strict?null:sharedWorkspaceIdentity());
  const fields=token.split("."),exp=fields[0],sig=fields.at(-1);
- if(!/^\d{13}$/.test(exp)||Number(exp)<=Date.now()||!sig||!same(sig,sign(fields.slice(0,-1).join("."))))return sharedWorkspaceIdentity();
+ if(!/^\d{13}$/.test(exp)||Number(exp)<=Date.now()||!sig||!same(sig,sign(fields.slice(0,-1).join("."))))return (strict?null:sharedWorkspaceIdentity());
  if(fields.length===2)return {username:user,role:"owner"}; // Existing signed owner sessions.
- if(fields.length!==4)return sharedWorkspaceIdentity();
+ if(fields.length!==4)return (strict?null:sharedWorkspaceIdentity());
  const [,username,role]=fields;
- if(role==="owner")return username===user?{username,role}:sharedWorkspaceIdentity();
- if(role!=="cashier"&&role!=="manager")return sharedWorkspaceIdentity();
+ if(role==="owner")return username===user?{username,role}:(strict?null:sharedWorkspaceIdentity());
+ if(role!=="cashier"&&role!=="manager")return (strict?null:sharedWorkspaceIdentity());
  await staffReady();
  const accounts=await db.unsafe("SELECT role FROM demo_staff WHERE username=$1 AND active",[username]);
- return accounts[0]?.role===role?{username,role}:sharedWorkspaceIdentity();
+ return accounts[0]?.role===role?{username,role}:(strict?null:sharedWorkspaceIdentity());
 }
 async function loginIdentity(username, password):Promise<StaffIdentity|null>{
  if(typeof username!=="string"||typeof password!=="string"||password.length>128)return null;
@@ -317,6 +336,68 @@ Bun.serve({port:Number(Bun.env.PORT||3000),async fetch(req,server){
  try{actor=await auth(req);}catch(error){return res({error:"Session unavailable"},503);}
  if(path==="/api/session"&&req.method==="GET")return actor?res({authenticated:true,...actor}):res({authenticated:false},401);
  if(!actor)return res({error:"Authentication required"},401);
+ if(path==="/api/website-orders"||path==="/api/website-orders/status"||path==="/api/website-orders/catalog"||path==="/api/website-orders/config"||path==="/api/website-orders/import"){
+  const signed=await auth(req,true);
+  if(!signed||!["owner","manager"].includes(signed.role))return res({error:"Sign in with an owner or manager account"},401);
+  try{
+   if(path==="/api/website-orders"&&req.method==="GET"){
+    const pos_id=new URL(req.url).searchParams.get("outlet");
+    if(!pos_id||!/^[-A-Za-z0-9_]{1,90}$/.test(pos_id))return res({error:"Invalid outlet"},422);
+    if(!await websiteSync.canAccess(pos_id,signed.username,signed.role))return res({error:"This outlet is not assigned to your staff account"},403);
+    return res({orders:await websiteSync.orders(pos_id),connection:await websiteSync.configuration(pos_id)});
+   }
+   if(path==="/api/website-orders/config"&&req.method==="GET"){
+    if(signed.role!=="owner")return res({error:"Owner required"},403);
+    const pos_id=new URL(req.url).searchParams.get("outlet");
+    if(!pos_id||!/^[-A-Za-z0-9_]{1,90}$/.test(pos_id))return res({error:"Invalid outlet"},422);
+    return res({...(await websiteBridge('outlets',{}) as any),connection:await websiteSync.configuration(pos_id)});
+   }
+   if(req.method!=="POST")return res({error:"Method not allowed"},405);
+   if(!origin(req))return res({error:"Origin rejected"},403);
+   const raw=await req.text();if(raw.length>65536)return res({error:"Request too large"},413);
+   let input;try{input=JSON.parse(raw)}catch{return res({error:"Invalid JSON"},400);}
+   const pos_id=input?.outlet;
+   if(typeof pos_id!=="string"||!/^[-A-Za-z0-9_]{1,90}$/.test(pos_id))return res({error:"Invalid outlet"},422);
+   if(!await websiteSync.canAccess(pos_id,signed.username,signed.role))return res({error:"This outlet is not assigned to your staff account"},403);
+   if(path==="/api/website-orders/import"){
+    if(signed.role!=="owner")return res({error:"Owner required"},403);
+    if(typeof input.website_outlet_id!=='string'||!/^[-A-Za-z0-9_]{1,90}$/.test(input.website_outlet_id))return res({error:"Select the matching website outlet"},422);
+    await ready();await staffReady();
+    return res(await websiteSync.importMenu(pos_id,input.website_outlet_id));
+   }
+   if(path==="/api/website-orders/config"){
+    if(signed.role!=="owner")return res({error:"Owner required"},403);
+    if(typeof input.website_outlet_id!=="string"||!/^[-A-Za-z0-9_]{1,90}$/.test(input.website_outlet_id)||typeof input.price_section!=="string"||input.price_section.length>90)return res({error:"Invalid website mapping"},422);
+    const settings=validateWebsiteSettings(input.settings);
+    await ready();
+    const [row]=await db.unsafe("SELECT payload FROM demo_snapshots WHERE account_key='owner'");
+    if(!row)return res({error:"Save your Tablewise workspace first"},409);
+    if(input.sync_catalog!==undefined&&typeof input.sync_catalog!=='boolean')return res({error:"Invalid catalog synchronization setting"},422);
+    if(input.sync_catalog===true)projectWebsiteCatalog(row.payload,pos_id,settings,input.price_section);
+    else if(!row.payload?.restaurants?.some(r=>r.id===pos_id))return res({error:"Saved Tablewise restaurant not found"},404);
+    if(!Array.isArray(input.managers)||input.managers.length>100||input.managers.some(u=>typeof u!=='string'||!/^[a-z0-9_-]{3,40}$/.test(u)))return res({error:"Invalid manager assignments"},422);
+    await staffReady();
+    await websiteSync.link(pos_id,input.website_outlet_id,settings,input.price_section,input.managers,input.sync_catalog===true);
+    await websiteSync.cycle();
+    return res({ok:true,connection:await websiteSync.configuration(pos_id)});
+   }
+   if(path==="/api/website-orders/catalog"){
+    if(signed.role!=="owner")return res({error:"Owner required"},403);
+    await ready();
+    const [row]=await db.unsafe("SELECT version,payload::text AS payload FROM demo_snapshots WHERE account_key='owner'");
+    if(!row)return res({error:"No saved catalog"},409);
+    const snapshot=parseRestaurantSnapshot(row.payload),outlet=snapshot.restaurants.find(r=>r.id===pos_id);
+    if(!outlet)return res({error:"Outlet not found"},404);
+    await websiteSync.cycle();
+    const connection=await websiteSync.configuration(pos_id);
+    if(!connection)return res({error:"Link this Tablewise restaurant to its website outlet first"},409);
+    if(connection.last_error)return res({error:connection.last_error},409);
+    return res({ok:true});
+   }
+   if(typeof input.id!=="string"||!/^[a-f0-9-]{36}$/i.test(input.id)||!["accepted","rejected","preparing","ready","out_for_delivery","collected","delivered","cancelled"].includes(input.status)||!Number.isInteger(input.prep)||input.prep<5||input.prep>180)return res({error:"Invalid order update"},422);
+   return res(await websiteSync.command(pos_id,{pos_id,id:input.id,status:input.status,prep:input.prep}));
+  }catch(error){return res({error:error.message||"Website integration unavailable or order changed. Refresh and retry."},error.status||503);}
+ }
  const ownerOnly=(path.startsWith("/api/owner/")&&path!=="/api/owner/status")||path==="/api/restaurants/delete"||path==="/api/staff/accounts";
  const cashierAllowed=path==="/api/state"||path==="/api/logout";
  if((ownerOnly&&actor.role!=="owner")||(actor.role==="cashier"&&!cashierAllowed))return res({error:"This action requires a higher staff role"},403);

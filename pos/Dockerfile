@@ -1,8 +1,9 @@
 FROM oven/bun:1-alpine
 WORKDIR /app
 
-# Dependencies are Bun built-ins; no npm packages are required.
-COPY package.json ./
+# Runtime uses Bun built-ins; install the isolated PostgreSQL test dependency.
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
 COPY src ./src
 COPY tests ./tests
 
