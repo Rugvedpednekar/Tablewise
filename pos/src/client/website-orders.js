@@ -14,6 +14,7 @@
   const info=node("p","Loading website orders…");root.append(info);
   const controls=node("div");root.append(controls);
   controls.append(button("Refresh",()=>draw()));
+  if(staffRole==='owner')controls.append(button('Connection settings',()=>twWebsiteSettings(root,outlet,info)));
   controls.append(button("Publish saved menu",async()=>{const r=await request("/api/website-orders/catalog",{outlet});info.textContent=r.ok?"Catalog published.":r.body.error||"Publish failed";}));
   const list=node("div");root.append(list);
   async function load(){
@@ -21,7 +22,7 @@
     const r=await request("/api/website-orders?outlet="+encodeURIComponent(outlet));
     if(seq!==generation||tab!=="websiteOrders")return;
     if(!r.ok){info.textContent=r.body.error||"Unable to load orders";list.replaceChildren();return;}
-    info.textContent=r.body.orders.length+" active orders · Payment not collected online";list.replaceChildren();
+    info.textContent=r.body.orders.length+" orders · Payment not collected online"+(r.body.connection?.last_error?' · '+r.body.connection.last_error:r.body.connection?.last_synced_at?' · Last synced '+new Date(r.body.connection.last_synced_at).toLocaleTimeString(): ' · Connection not configured');list.replaceChildren();
     for(const order of r.body.orders){
      const card=node("section");card.className="panel";card.append(node("h3",order.reference+" · "+order.status));
      card.append(node("p",order.order_type+(order.scheduled?" · "+new Date(order.pickup_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}):"")));
@@ -29,14 +30,16 @@
      if(order.address)card.append(node("p",Object.values(order.address).filter(v=>typeof v==="string").join(", ")));
      for(const item of order.items)card.append(node("p",item.quantity+" × "+item.name+" · "+(item.instructions||"")));
      card.append(node("p","₹"+(order.total_paise/100).toFixed(2)+" · "+order.payment_status));
+     if(order.pending)card.append(node('p',order.pending.state==='failed'?'Update failed: '+order.pending.error:'Update pending: '+order.pending.status));
      for(const status of (transitions[order.status]||[])){
+      if(order.pending?.state==='pending')continue;
       if(status==="ready"&&order.order_type!=="pickup"||status==="out_for_delivery"&&order.order_type!=="delivery")continue;
       card.append(button(status.replaceAll("_"," "),async()=>{if((status==="cancelled"||status==="rejected")&&!await uxConfirm("Confirm "+status+"?"))return;const r=await request("/api/website-orders/status",{outlet,id:order.id,status,prep:order.preparation_minutes});if(r.ok)draw();else info.textContent=r.body.error||"Update failed";}));
      }
      list.append(card);
     }
     timer=setTimeout(load,15000);
-   }catch(err){if(seq===generation){info.textContent="Website orders unavailable. Retry.";list.replaceChildren();}}
+   }catch(err){if(seq===generation){info.textContent="Connection unavailable · showing last loaded orders";timer=setTimeout(load,15000);}}
   }
   load();
  };
