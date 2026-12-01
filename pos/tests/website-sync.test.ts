@@ -76,6 +76,28 @@ test('Durable synchronization decodes the real legacy workspace representation',
  expect(connection.last_error).toBeNull();
  await pg.query('UPDATE demo_snapshots SET payload=$1::jsonb',[JSON.stringify(snapshot)]);
 });
+test('String-valued JSON database columns retain taxes, customer orders and pending commands',async()=>{
+ const driver={...sql,unsafe:async(query:string,values:unknown[]=[])=>{
+  const rows=await sql.unsafe(query,values);
+  return rows.map((row:any)=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,['settings','payload','pending','managers'].includes(key)&&value!==null?JSON.stringify(value):value])));
+ }};
+ const real=createWebsiteSync(driver,bridge,()=>true);
+ const config=await real.configuration('pos-test');
+ expect(config.settings.gst_basis_points).toBe(500);
+ expect(config.managers).toEqual(['assigned']);
+ await pg.exec('UPDATE tw_website_links SET published_digest=NULL,next_attempt_at=now()');
+ await real.cycle();
+ expect(published).toHaveLength(2);
+ expect(published[1].items[0].price).toBe(10500);
+ const [connection]:any=await sql.unsafe('SELECT last_error FROM tw_website_links');expect(connection.last_error).toBeNull();
+ const id='56b5f687-a3cb-443b-bf44-73986c890ef2';
+ await sql.unsafe('INSERT INTO tw_website_inbox(external_id,website_order_id,pos_id,sequence,payload) VALUES($1,$2,$3,$4,$5::jsonb)',[id,id,'pos-test',2,JSON.stringify({id,status:'received',payment_status:'unpaid',name:'Driver regression',items:[]})]);
+ const record=(await real.orders('pos-test'))[0];expect(record.name).toBe('Driver regression');expect(record.payment_status).toBe('unpaid');
+ await real.command('pos-test',{pos_id:'pos-test',id,status:'accepted',prep:25});
+ for(let i=0;i<50;i++){const [r]:any=await sql.unsafe('SELECT state FROM tw_website_commands WHERE website_order_id=$1',[id]);if(r?.state==='done')break;await Bun.sleep(10);}
+ const [command]:any=await sql.unsafe('SELECT state FROM tw_website_commands WHERE website_order_id=$1',[id]);expect(command.state).toBe('done');
+ await sql.unsafe('DELETE FROM tw_website_commands WHERE website_order_id=$1',[id]);await sql.unsafe('DELETE FROM tw_website_inbox WHERE website_order_id=$1',[id]);statusRequests=[];published.pop();
+});
 test('Inbox commits before acknowledgment and retains a permanent identity on replay',async()=>{
  const order={id:'48b5f687-a3cb-443b-bf44-73986c890ef2',sequence:1,reference:'PF-123456789A',status:'received',payment_status:'unpaid',total_paise:11025,items:[{name:'Dosa',quantity:1,price_paise:10500}]};
  events=[order];await sync.cycle();
