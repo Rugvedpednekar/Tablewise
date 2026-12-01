@@ -2,6 +2,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { websiteBridge } from './website-bridge';
 import { parseRestaurantSnapshot } from './day-end';
 
+export function decodeWebsiteJson(raw: any) {
+ let value=raw;
+ for(let i=0;i<4&&typeof value==='string';i++)value=JSON.parse(value);
+ if(!value||typeof value!=='object')throw new Error('Invalid stored website record');
+ return value;
+}
+
 export function projectWebsiteCatalog(snapshot: any, pos_id: string, settings: any, section: string, allowArchive = false) {
  snapshot = parseRestaurantSnapshot(snapshot);
  const outlet = snapshot.restaurants?.find((r: any) => r.id === pos_id);
@@ -75,7 +82,7 @@ export function createWebsiteSync(db: any, bridge = websiteBridge, enabled = () 
  async function orders(pos_id: string) {
   await ready();
   const rows = await db.unsafe('SELECT i.external_id,i.payload,(SELECT jsonb_build_object(\'state\',c.state,\'error\',c.last_error,\'status\',c.payload->>\'status\') FROM tw_website_commands c WHERE c.website_order_id=i.website_order_id AND c.state<>\'done\' ORDER BY c.created_at DESC LIMIT 1) AS pending FROM tw_website_inbox i WHERE i.pos_id=$1 ORDER BY i.updated_at DESC LIMIT 200',[pos_id]);
-  return rows.map((r: any) => ({...r.payload,external_id:r.external_id,pending:r.pending}));
+ return rows.map((r: any) => ({...decodeWebsiteJson(r.payload),external_id:r.external_id,pending:r.pending?decodeWebsiteJson(r.pending):null}));
  }
  async function command(pos_id: string, payload: any) {
   await ready();
@@ -104,7 +111,7 @@ export function createWebsiteSync(db: any, bridge = websiteBridge, enabled = () 
      if (!row) throw new Error('Save the Tablewise workspace first');
      let catalogError: string | null = null;
      if(link.sync_catalog)try {
-      const clean = projectWebsiteCatalog(row.payload,link.pos_id,link.settings,link.price_section,true);
+      const clean = projectWebsiteCatalog(row.payload,link.pos_id,decodeWebsiteJson(link.settings),link.price_section,true);
       const digest = createHash('sha256').update(JSON.stringify(clean)).digest('hex');
       if (digest !== link.published_digest) {
       // Persist a monotonically increasing version before sending; retry uses the same revision.
@@ -136,7 +143,7 @@ export function createWebsiteSync(db: any, bridge = websiteBridge, enabled = () 
    const commands = await db.unsafe('SELECT * FROM tw_website_commands WHERE state=\'pending\' AND next_attempt_at<=now() ORDER BY created_at LIMIT 100');
    for (const c of commands) {
     try {
-     await bridge('status',c.payload,c.id);
+     await bridge('status',decodeWebsiteJson(c.payload),c.id);
      await db.unsafe('UPDATE tw_website_commands SET state=\'done\',last_error=NULL WHERE id=$1',[c.id]);
     } catch (e: any) {
      await db.unsafe('UPDATE tw_website_commands SET attempts=attempts+1,state=CASE WHEN $3 THEN \'failed\' ELSE state END,last_error=$2,next_attempt_at=now()+least(300,power(2,least(attempts+1,8))) * interval \'1 second\' WHERE id=$1',[c.id,e.message,e.status===409||e.status===422]);
@@ -144,7 +151,11 @@ export function createWebsiteSync(db: any, bridge = websiteBridge, enabled = () 
    }
   } finally { busy=false; }
  }
- async function configuration(pos_id: string) { await ready(); return (await db.unsafe('SELECT website_outlet_id,settings,price_section,sync_catalog,last_error,last_synced_at,(SELECT coalesce(jsonb_agg(username),\'[]\'::jsonb) FROM tw_website_access a WHERE a.pos_id=l.pos_id) AS managers FROM tw_website_links l WHERE pos_id=$1',[pos_id]))[0]??null; }
+ async function configuration(pos_id: string) {
+  await ready();
+  const [row]=await db.unsafe('SELECT website_outlet_id,settings,price_section,sync_catalog,last_error,last_synced_at,(SELECT coalesce(jsonb_agg(username),\'[]\'::jsonb) FROM tw_website_access a WHERE a.pos_id=l.pos_id) AS managers FROM tw_website_links l WHERE pos_id=$1',[pos_id]);
+  return row?{...row,settings:decodeWebsiteJson(row.settings),managers:decodeWebsiteJson(row.managers)}:null;
+ }
  async function canAccess(pos_id: string, username: string, role: string) { if(role==='owner')return true; if(role!=='manager')return false; await ready(); return (await db.unsafe('SELECT 1 FROM tw_website_access a JOIN demo_staff s ON s.username=a.username WHERE a.pos_id=$1 AND a.username=$2 AND s.active AND s.role=\'manager\'',[pos_id,username])).length===1; }
  async function importMenu(pos_id:string,outlet_id:string){
   await ready();
