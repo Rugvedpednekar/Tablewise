@@ -210,7 +210,8 @@ function previewReceipt(){
   (p.roundOff?'<div><span>Round off</span><strong>'+money(p.roundOff)+'</strong></div>':'')+
   '<div class="kb-receipt-grand"><span>Grand total</span><strong id="kb-preview-total">'+money(p.grand)+'</strong></div></div>';
  return '<div class="kb-preview-paper"><div class="kb-preview-paper-heading">'+
-  '<strong>'+e(selectedName())+'</strong><span>'+e(section?.name||"")+' · '+e(tableDisplayName(detail()))+'</span></div>'+
+  '<strong>'+e(selectedName())+'</strong><span>'+e(section?.name||"")+' · '+e(tableDisplayName(detail()))+'</span>'+ 
+  (data.orders||[]).filter(function(o){return o.id===activeOrderId&&o.zomatoOrderId;}).map(function(o){return '<small>Zomato Order ID: '+e(o.zomatoOrderId)+'</small>';}).join("")+'</div>'+
   '<div class="kb-preview-paper-body"><div class="kb-preview-paper-heading-row kb-receipt-columns">'+
   '<span>Item</span><span>Rate</span><span>Qty</span><span>Amount</span></div>'+
   (itemRows||'<p class="kb-empty">No items in order.</p>')+'</div>'+summary+'</div>';
@@ -356,7 +357,7 @@ var v=qty(document.getElementById("kb-qty")?.value);
 if(!v){showToast("Enter quantity from 1 to 999.");return;}
 var comment=(document.getElementById("kb-comment")?.value||"").trim().slice(0,150);
 var old=JSON.parse(JSON.stringify(cart)),view=kb.mode==="view";
-if(kb.edit>=0&&cart[kb.edit]){cart[kb.edit].qty=v;cart[kb.edit].comment=comment;}
+if(kb.edit>=0&&cart[kb.edit]){cart[kb.edit].qty=v;cart[kb.edit].comment=comment;cart[kb.edit].price=kb.item.price;cart[kb.edit].manualPrice=!!kb.item.manualPrice;}
 else cart.push(Object.assign({},kb.item,{qty:v,comment:comment,addedAt:new Date().toISOString()}));
 if(!preserve()){cart=old;return;}
 kb.item=null;kb.edit=-1;kb.step=view?"list":"code";kb.mode=view?"view":"add";paint();
@@ -530,6 +531,7 @@ parcelDayId:parcel?open?.parcelDayId:null,status:"paid",payments:[],
 subtotal:calc.subtotal,discount:calc.discount,discountKind:discountKind,discountReason:discountReason,taxable:calc.taxable,
 cgst:calc.cgst,sgst:calc.sgst,roundOff:calc.roundOff,total:calc.grand,issuer:JSON.parse(JSON.stringify(branchCfg())),
 customerGstin:kb.gstin,customerGstName:kb.gstName,billInstruction:kb.instruction,
+zomatoOrderId:open?.zomatoOrderId||"",channel:open?.channel||"",
 items:calc.lines.map(function(x,i){return Object.assign({},x,{comment:cart[i]?.comment||""});})};
 }
 function printable(b,win){
@@ -542,6 +544,7 @@ var doc='<!doctype html><html><head><meta charset="utf-8"><title>Bill '+e(b.numb
 (cfg.receiptWidth==="58"?"58":"80")+'mm auto;margin:2mm}body{font:12px Arial;max-width:350px;margin:auto;color:#111}h3,p{text-align:center}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:5px 2px;border-bottom:1px dotted #aaa;text-align:right}td:nth-child(2),th:nth-child(2){text-align:left}.total{display:flex;justify-content:space-between;padding:5px 0}.grand{font-size:17px;border-top:1px solid #222;font-weight:800}</style></head><body>'+
 '<h3>'+e(cfg.legalName||selectedName())+'</h3><p>'+e(cfg.address||"")+'<br>Bill #'+e(b.number)+
  (b.parcelNumber?'<br>Parcel '+e(b.parcelNumber):"")+
+ (b.zomatoOrderId?'<br>Zomato Order ID: '+e(b.zomatoOrderId):"")+
  ' · '+e(b.businessDate||b.day)+'<br>'+e(b.sectionName||"")+' '+e(b.tableName||"")+'</p>'+
 (b.customerGstin?'<p>Customer GSTIN: '+e(b.customerGstin)+'<br>'+e(b.customerGstName||"")+'</p>':"")+
 '<table><thead><tr><th>Item</th><th>Rate</th><th>Qty</th><th>Amount</th></tr></thead><tbody>'+rows+'</tbody></table>'+
