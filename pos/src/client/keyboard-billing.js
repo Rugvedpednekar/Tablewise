@@ -332,6 +332,12 @@ try{
   data.orders.push(order);
  }
  activeOrderId=order.id;
+ // Legacy releases reserved P-n even for empty parcels. Clear that unused
+ // reservation when the first actual item arrives, then allocate on save.
+ if(isCurrentParcel()&&(!Array.isArray(order.cart)||order.cart.length===0)&&order.parcelSeq){
+  delete order.parcelSeq;
+  if(/^P-\d+$/i.test(String(order.label||"")))order.label="Parcel";
+ }
  order.restaurantId=selected;order.sectionId=sectionId;
  // A pending parcel is never a table; retain its parcel identity across saves.
  if(isCurrentParcel()){order.tableId="";if(!order.label||order.label==="Order")order.label="Parcel";}
