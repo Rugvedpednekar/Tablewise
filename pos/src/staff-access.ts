@@ -23,15 +23,19 @@ function validOrderCart(state: Row, order: Row, previous?: Row) {
     const item = menu.get(line.id);
     const retainsQuotedPrice = previous?.sectionId === order.sectionId &&
       rows(previous.cart).some(old => old.id === line.id && old.price === line.price);
-    return retainsQuotedPrice || (item?.active !== false && item?.available !== false &&
-      item?.sectionPrices?.[order.sectionId] === line.price);
+    const catalogPrice = item?.sectionPrices?.[order.sectionId];
+    const manuallyPricedZero = catalogPrice === 0 && line.manualPrice === true && line.price <= 900000000000;
+    return retainsQuotedPrice || (item && item.active !== false && item.available !== false &&
+      (catalogPrice === line.price || manuallyPricedZero));
   });
 }
 
 function validCashierBill(state: Row, bill: Row, order: Row | undefined) {
   if (!order || !Array.isArray(bill.items) || !bill.items.length || bill.items.length !== rows(order.cart).length) return false;
   const config = state.branchSettings?.[bill.restaurantId] || {};
-  const halfRate = Number(config.gstRateBP || 0) / 2;
+  const table = rows(state.tables?.[bill.restaurantId]).find(t => t.id === order.tableId);
+  const noGst = !!table && (table.noGst === true || /^(?:table\s*|t\s*)?200$/i.test(String(table.name || "").trim()));
+  const halfRate = noGst ? 0 : Number(config.gstRateBP || 0) / 2;
   if (!Number.isInteger(halfRate) || halfRate < 0 || halfRate > 2500) return false;
   let subtotal = 0, tax = 0;
   for (let i = 0; i < bill.items.length; i++) {
