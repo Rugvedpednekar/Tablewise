@@ -54,6 +54,22 @@ jobs:
               return segment.split('\\n').filter(x=>/price|rate|amount|valid|zero|positive|greater|mxImport/i.test(x)).slice(0,45).map(x=>x.slice(0,240));
             });
             console.log('MENU_IMPORT_VALIDATORS',JSON.stringify(checks));
+            const details=await page.evaluate(()=>{
+              const html=[...document.scripts].map(x=>x.textContent||'').join(' ');
+              const start=html.indexOf('function mxReadExcel(');
+              const src=start>=0?html.slice(start,start+45000):'';
+              const output=[];
+              const exp=/\\b(?:price|amount|invalid|positive|rate)\\b/gi;
+              let match;
+              while((match=exp.exec(src))&&output.length<50){
+                const near=src.slice(Math.max(0,match.index-105),match.index+180);
+                if(/(?:<=|>=|<|>|invalid|positive|null|zero|number|empty|parse|valid)/i.test(near))
+                  output.push(near.replace(/\\s+/g,' ').slice(0,285));
+              }
+              return output;
+            });
+            console.log('MENU_PRICE_RULES',JSON.stringify(details));
+
 
             await page.getByRole('textbox',{name:'Username'}).waitFor({state:'visible',timeout:15000});
             await page.getByRole('button',{name:'Sign in',exact:true}).waitFor({state:'visible'});
