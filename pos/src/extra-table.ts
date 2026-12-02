@@ -13,7 +13,7 @@ export function ensureExtraTable200(state: any): boolean {
   if (!Array.isArray(state.tables[id])) state.tables[id] = [];
   const tables = state.tables[id];
   const existing = tables.find((table: any) =>
-   table && /^(?:table\\s*|t\\s*)?200$/i.test(String(table.name || "").trim()));
+   table && /^(?:table\s*|t\s*)?200$/i.test(String(table.name || "").trim()));
   if (existing) {
    if (existing.noGst !== true) { existing.noGst = true; changed = true; }
    if (existing.purpose !== "Extra") { existing.purpose = "Extra"; changed = true; }
