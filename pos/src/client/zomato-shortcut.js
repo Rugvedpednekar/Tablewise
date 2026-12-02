@@ -35,11 +35,12 @@ function markZomato(){
  if(!order)return;
  orderTagging=true;
  try{
+  var captured=pending;
   pending=null;
   var old=JSON.stringify(data);
   order.channel="zomato";
   order.source="Zomato";
-  order.zomatoOrderId=pending.orderId;
+  order.zomatoOrderId=captured.orderId;
   if(!/^zomato\b/i.test(String(order.label||""))){
     order.label="Zomato #"+order.zomatoOrderId;
   }
