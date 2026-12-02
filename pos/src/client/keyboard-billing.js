@@ -454,7 +454,11 @@ function shiftTo(index,approved){
    var item=(data.menus[selected]||[]).find(function(m){return m.id===line.id&&m.active!==false;});
    var newPrice=sectionPrice(item,target.sectionId);
    if(!item||newPrice===null)throw Error("One of the items is unavailable at the destination.");
-   return Object.assign({},line,{price:newPrice});
+   if(newPrice===0){
+    if(line.manualPrice&&line.price>0)return Object.assign({},line,{manualPrice:true});
+    throw Error("An item has no fixed price at the destination. Enter its price before shifting.");
+   }
+   return Object.assign({},line,{price:newPrice,manualPrice:false});
   });
   if(changed&&priced.some(function(line,i){return line.price!==cart[i].price})&&!approved){
    kb.pendingShiftId=target.id;kb.step="shift-confirm";paint();return;
