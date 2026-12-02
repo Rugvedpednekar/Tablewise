@@ -4,6 +4,7 @@ import {closeDueBusinessDays,parseRestaurantSnapshot} from "./day-end";
 import {normalizeRestaurantNames} from "./restaurant-name";
 import {normalizeMenuNameCodes} from "./menu-name-code";
 import {ensureExtraTable200} from "./extra-table";
+import {enableZeroPriceMenuImport} from "./zero-price-menu-import";
 import {createOwnerResetController} from "./owner-reset";
 import {createWebsiteSync,projectWebsiteCatalog} from "./website-sync";
 import {validateWebsiteSettings} from "./bridge-contract";
@@ -29,11 +30,7 @@ function replaceNativeDialogs(v){
 }
 let excelImportExtension=Bun.env.MENU_EXCEL_IMPORT_JS;
 if(!excelImportExtension||!excelImportExtension.includes("mxReadExcel("))throw Error("Excel menu asset missing");
-// Allow explicit zero prices in every Excel section. Blank cells and negatives
-// remain rejected by mxParsePrice, as do >2 decimals and excessive amounts.
-const zeroPriceCheck="if(!Number.isFinite(number)||number<=0||number>999999999)";
-if(!excelImportExtension.includes(zeroPriceCheck))throw Error("Menu importer price validator changed: review before enabling zero-price rows");
-excelImportExtension=excelImportExtension.replace(zeroPriceCheck,"if(!Number.isFinite(number)||number<0||number>999999999)");
+excelImportExtension=enableZeroPriceMenuImport(excelImportExtension);
 new Function(excelImportExtension);
 const posKeyboard=Bun.env.POS_KEYBOARD_JS;
 if(!posKeyboard||!posKeyboard.includes("function posAddCode("))throw Error("POS keyboard asset missing");
