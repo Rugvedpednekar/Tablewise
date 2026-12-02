@@ -39,12 +39,13 @@ function markZomato(){
   var old=JSON.stringify(data);
   order.channel="zomato";
   order.source="Zomato";
+  order.zomatoOrderId=pending.orderId;
   if(!/^zomato\b/i.test(String(order.label||""))){
-    order.label="Zomato · "+String(order.label||order.name||"Parcel");
+    order.label="Zomato #"+order.zomatoOrderId;
   }
   if(!saveTheData(old))return;
   draw();
-  showToast("Zomato order created. Add items and complete its bill normally.");
+  showToast("Zomato #"+order.zomatoOrderId+" opened. Add items to save its P-number.");
  }finally{orderTagging=false;}
 }
 function arrangeActions(parcel,zomato){
@@ -78,14 +79,27 @@ function install(){
  }
  arrangeActions(parcel,zomato);
 }
-document.addEventListener("click",function(ev){
+document.addEventListener("click",async function(ev){
  var button=ev.target.closest&&ev.target.closest("#tw-new-zomato");
  if(!button)return;
  ev.preventDefault();ev.stopImmediatePropagation();
  if(tab!=="pos"||!cloudReady||cloudConflict){uxAlert("Open billing and finish cloud synchronization before creating Zomato orders.");return;}
  var source=findNewParcel();
  if(!source){uxAlert("Open the tables/parcel screen first.");return;}
+ var entered=await uxPrompt("Enter Zomato Order ID (required)");
+ if(entered===null)return;
+ var orderId=String(entered).trim();
+ if(!orderId||orderId.length>80||/[<>\\r\\n]/.test(orderId)){
+  uxAlert("Enter a valid Zomato order ID (1–80 characters).");return;
+ }
+ var key=orderId.toLowerCase();
+ if((data.orders||[]).some(function(o){return o.restaurantId===selected&&String(o.zomatoOrderId||"").trim().toLowerCase()===key;})||
+    (data.bills||[]).some(function(b){return b.restaurantId===selected&&String(b.zomatoOrderId||"").trim().toLowerCase()===key;})){
+  uxAlert("This Zomato order ID is already used for this restaurant.");return;
+ }
+ if(tab!=="pos"||!cloudReady||cloudConflict)return;
  pending={
+   orderId:orderId,
    restaurant:selected,
    orderIds:new Set((data.orders||[]).map(function(o){return String(o.id);})),
    expires:Date.now()+120000
