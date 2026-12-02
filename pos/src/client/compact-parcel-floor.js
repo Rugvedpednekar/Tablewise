@@ -225,7 +225,7 @@ function renderFloor(){
  if(lookup){
   lookup.setAttribute("autocomplete","off");
   lookup.setAttribute("aria-label","Table number or P parcel number");
-  lookup.setAttribute("placeholder","Table no. / P / P1");
+  lookup.setAttribute("placeholder","Table no. / P / P1 / Z");
  }
  ensureTableOpenButton(floor,lookup);
  var orders=readPending(),tokens=displayNumbers();
@@ -398,6 +398,18 @@ window.twFloorParcelShortcut=function(ev){
   input.focus({preventScroll:true});
   return true;
  }
+ // Z + Enter starts a Zomato order, collecting its external order ID first.
+ if(key.toLowerCase()==="z"&&(!active||active===document.body||focused||
+  (typeof active.closest==="function"&&active.closest("#content .fl-root:not(.fl-billing)")&&!/^(INPUT|TEXTAREA|SELECT)$/i.test(active.tagName||"")))){
+  ev.preventDefault();ev.stopImmediatePropagation();
+  input.value="Z";input.focus({preventScroll:true});return true;
+ }
+ if(key==="Enter"&&focused&&/^\s*z\s*$/i.test(input.value)){
+  ev.preventDefault();ev.stopImmediatePropagation();
+  var zomato=document.getElementById("tw-new-zomato");
+  if(!zomato){showToast("Zomato is unavailable on this screen.");return true;}
+  input.value="";zomato.click();return true;
+ }
  if(key==="Enter"&&focused&&/^\s*p\d*\s*$/i.test(input.value)){
   ev.preventDefault();ev.stopImmediatePropagation();
   var v=input.value;input.value="";input.dispatchEvent(new Event("input",{bubbles:true}));
@@ -414,7 +426,7 @@ window.twFloorParcelShortcut=function(ev){
 window.twFloorParcelKeyup=function(ev){
  var floor=findFloor();if(!floor)return false;
  var input=tableInput(floor);if(!input)return false;
- if(ev.key.toLowerCase()==="p"&&ev.target===input){
+ if(["p","z"].includes(ev.key.toLowerCase())&&ev.target===input){
   ev.preventDefault();ev.stopImmediatePropagation();return true;
  }
  return false;
