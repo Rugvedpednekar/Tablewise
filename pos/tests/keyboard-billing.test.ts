@@ -934,6 +934,7 @@ test("Cashiers cannot cancel the table or complete a discounted checkout",()=>{
 test("Opening an unused parcel previews P-1 without consuming its number",()=>{
  const h=harness(true,{parcel:true});
  h.window.twParcelOrderNumber=()=> "P-1";
+ h.window.twIsParcelSection=()=>true;
  expect(h.window.twReserveParcelOrder()).toBe(true);
  expect(h.data.orders).toHaveLength(1);
  expect(h.data.orders[0]).toMatchObject({
