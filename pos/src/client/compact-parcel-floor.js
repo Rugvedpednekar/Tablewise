@@ -64,6 +64,10 @@ function parcelSequence(order,dayId){
 function sequenceFor(dayId,existing){
  var used=new Set();
  parcelOrders().forEach(function(order){
+  // An empty, unused reservation does not consume the daily P-number.
+  // Completed, occupied and explicitly cancelled parcels keep their numbers.
+  if(order.status==="open"&&!hasSavedParcelItems(order))return;
+  if(order.status==="void"&&/^(Empty parcel abandoned|Empty table closed)$/i.test(String(order.voidReason||"")))return;
   var value=parcelSequence(order,dayId);
   if(value)used.add(value);
  });
@@ -87,7 +91,9 @@ function ensureNumbers(opts){
  });
  var changed=false,activeDay=null;
  orders.forEach(function(o){
-  if(o.parcelSeq&&o.parcelDayId)return;
+  // Only a parcel holding an item is occupied; opening and leaving an
+  // unused editor must not reserve a sequence number.
+  if(!hasSavedParcelItems(o)||o.parcelSeq&&o.parcelDayId)return;
   if(!activeDay)activeDay=currentDay();
   var oldDate=dayFor(o.createdAt);
   // An explicitly reserved parcel uses its business-day key even when day-end
@@ -415,6 +421,11 @@ window.twFloorParcelKeyup=function(ev){
 };
 window.twParcelOrderNumber=function(order,day){
  if(!order||!isTakeaway(order))return "";
+ // Show a provisional number while empty, without reserving/consuming it.
+ // It becomes permanent when the first item is saved.
+ if(order.status==="open"&&!hasSavedParcelItems(order)){
+  return "P-"+sequenceFor(order.parcelDayId||day?.id||currentDay().id);
+ }
  ensureNumbers();
  var seq=Number(order.parcelSeq);
  if(!seq){
