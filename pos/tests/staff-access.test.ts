@@ -63,3 +63,20 @@ test("Checkout rejects an invoice for a different day or an already used number"
  expect(validateCheckout(previous,{...next,bills:[...previous.bills,bill]})).toBe(false);
  expect(cashierUpdate(old,{...stateForStaff(old,"cashier"),invoiceCounters:{"outlet:2026-11-29":900}})).toBeNull();
 });
+
+test("Cashier may enter a positive manual price only for catalog-zero items and bill Extra 200 without GST",()=>{
+ const manualLine={id:"menu0",name:"Variable price",qty:1,price:10000,manualPrice:true};
+ const open={...order,tableId:"extra200",cart:[manualLine]};
+ const state={...old,orders:[open],tables:{outlet:[{id:"extra200",name:"200",sectionId:"dine",noGst:true}]},
+  menus:{outlet:[{id:"menu0",name:"Variable price",code:"0",active:true,available:true,sectionPrices:{dine:0}}]}};
+ const empty={...state,orders:[]};
+ const newlyOpened={...stateForStaff(empty,"cashier"),orders:[open]};
+ expect(cashierUpdate(empty,newlyOpened)).not.toBeNull();
+ expect(cashierUpdate(empty,{...newlyOpened,orders:[{...open,cart:[{...manualLine,manualPrice:false}]}]})).toBeNull();
+ const itemized={...manualLine,priceType:"exclusive",gross:10000,taxable:10000,discount:0,cgst:0,sgst:0,total:10000};
+ const paid={...bill,tableName:"200",subtotal:10000,taxable:10000,cgst:0,sgst:0,total:10000,roundOff:0,
+  items:[itemized]};
+ const update={...stateForStaff(state,"cashier"),orders:[{...open,status:"billed"}],bills:[paid]};
+ expect(cashierUpdate(state,update)?.bills).toEqual([paid]);
+ expect(cashierUpdate(state,{...update,bills:[{...paid,cgst:250,sgst:250}]})).toBeNull();
+});
