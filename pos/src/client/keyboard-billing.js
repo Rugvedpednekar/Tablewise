@@ -61,13 +61,14 @@ var body='<div id="twkb" class="fl-root fl-billing"><div class="kb-head">'+butto
 '<label for="kb-code">Item Code</label><input id="kb-code" inputmode="numeric" autocomplete="off" placeholder="'+(viewing?'Press 0 to add another item':'Type code or alphabet')+
 '" '+(viewing&&kb.step!=="qty"?'readonly':'')+'>'+
 '<div class="kb-item"><small>Selected Item</small><strong id="kb-live-name">'+e(item?.name||"—")+'</strong><small id="kb-live-price">'+(item?money(item.price):"Enter code to select")+'</small></div>'+
+'<label for="kb-price">Item Price (₹)'+(kb.step==="price"?" · Enter a price":"")+'</label><input id="kb-price" inputmode="decimal" autocomplete="off" value="'+(item&&item.price>0?(item.price/100).toFixed(2):"")+'"'+(kb.step==="price"?"":" readonly")+'>'+
 '<label for="kb-qty">Quantity</label><input id="kb-qty" inputmode="numeric" maxlength="3" autocomplete="off" value="'+(item?.qty||1)+'"'+(kb.step==="qty"?'':' readonly')+'>'+
 '<label for="kb-comment">Item comment (optional)</label><input id="kb-comment" maxlength="150" autocomplete="off" value="'+e(item?.comment||"")+'"'+(kb.step==="qty"?'':' readonly')+'>'+
 '<div class="kb-editor-controls kb-actions">'+button('0 · Add new','add')+button(cart.length?'Esc / - · View':'Esc / - · Tables','view')+'</div>'+
  '<div class="kb-editor-print-control">'+button('5 · Print Bill','preview')+'</div>'+
  '<div class="kb-touch-controls kb-touch-entry" aria-label="Item entry touch controls">'+
  '<div class="kb-touch-row">'+button('Search Menu','touch-search')+
- (kb.step==="qty"?button('Save Item','touch-save'):button('Next · Quantity','touch-lookup'))+'</div></div>'+
+ (kb.step==="qty"?button('Save Item','touch-save'):kb.step==="price"?button('Save Price','touch-price'):button('Next · Quantity','touch-lookup'))+'</div></div>'+
  '<p class="kb-help kb-desktop-help">No Tab navigation. Enter moves the keyboard focus automatically.</p></section></div>';
 if(kb.step==="search"){
  body+='<div class="kb-overlay"><section class="kb-dialog"><h3>Search Assistant</h3><p>↑ / ↓ to highlight · Enter to choose · Esc / − returns to this table</p>'+
@@ -240,9 +241,9 @@ if(kb.step==="shift"){
  var target=choices[kb.shiftIndex];
  if(target&&typeof target.focus==="function"){target.focus({preventScroll:true});return;}
 }
-var id=kb.step==="qty"?"kb-qty":kb.step==="search"?"kb-search":kb.step==="preview"?"kb-instruction":
+var id=kb.step==="price"?"kb-price":kb.step==="qty"?"kb-qty":kb.step==="search"?"kb-search":kb.step==="preview"?"kb-instruction":
 kb.step==="gst"?"kb-gstin":"kb-code";
-var f=document.getElementById(id);if(f){f.focus({preventScroll:true});if(id==="kb-qty")f.select();}
+var f=document.getElementById(id);if(f){f.focus({preventScroll:true});if(id==="kb-qty"||id==="kb-price")f.select();}
 }
 // Keep a visible selection while keyboard focus remains on Item Code / Search.
 function highlightSelection(kind){
@@ -297,9 +298,9 @@ function closeSearchToTable(){
  paint();
 }
 function pick(item,index){
-kb.edit=index;kb.item={id:item.id,name:item.name,code:item.code,price:index>=0?cart[index].price:sectionPrice(item,sectionId),
+kb.edit=index;kb.item={id:item.id,name:item.name,code:item.code,manualPrice:index>=0?!!cart[index].manualPrice:false,price:index>=0?cart[index].price:sectionPrice(item,sectionId),
  qty:index>=0?cart[index].qty:1,comment:index>=0?cart[index].comment||"":"",cgstBP:item.cgstBP,sgstBP:item.sgstBP,priceType:item.priceType};
-kb.step="qty";paint();
+kb.step=sectionPrice(item,sectionId)===0?"price":"qty";paint();
 }
 // Show an exact code match immediately, without moving focus or adding an order line.
 // Only Enter advances to the highlighted Quantity field.
@@ -339,8 +340,18 @@ try{
  return true;
 }catch(ex){data=JSON.parse(prev);activeOrderId=old;showToast("Could not save order.");return false;}
 }
+function savePrice(){
+ if(kb.step!=="price"||!kb.item)return;
+ var raw=document.getElementById("kb-price")?.value||"";
+ var value=parseMoney(raw);
+ if(value===null||value<=0||!Number.isSafeInteger(value)){
+  showToast("Enter the item's price in rupees (greater than zero).");return;
+ }
+ kb.item.price=value;kb.item.manualPrice=true;kb.step="qty";paint();
+}
 function saveQty(){
 if(kb.step!=="qty"||!kb.item)return;
+if(!Number.isSafeInteger(kb.item.price)||kb.item.price<=0){showToast("Enter a valid item price first.");return;}
 var v=qty(document.getElementById("kb-qty")?.value);
 if(!v){showToast("Enter quantity from 1 to 999.");return;}
 var comment=(document.getElementById("kb-comment")?.value||"").trim().slice(0,150);
@@ -614,6 +625,7 @@ if(name==="touch-search"){
 }
 if(name==="search-back")return closeSearchToTable();
 if(name==="touch-lookup")return lookup();
+if(name==="touch-price")return savePrice();
 if(name==="touch-save")return saveQty();
 if(name==="touch-cancel-table")return cancelTable();
 if(name==="touch-shift")return openShift();
@@ -721,6 +733,11 @@ if(kb.step==="search"){
   return;
  }
  if(k==="Enter"){stop();var m=matches()[kb.cursor];if(m){kb.search="";pick(m,-1);}return;}
+ return;
+}
+if(kb.step==="price"){
+ if(k==="Escape"||k==="Esc"||k==="-"||k==="Subtract"||k==="NumpadSubtract"){stop();return enterView();}
+ if(k==="Enter"){stop();return savePrice();}
  return;
 }
 if(kb.step==="qty"){
