@@ -47,7 +47,7 @@ try{
  if(!billingTablesExtension.includes("btEffectivePrice(")||!billingTablesExtension.includes("btImportApply("))throw Error("Billing table tools unavailable");
  // Window-level change capture processes the selected table before legacy document handlers.
  billingTablesExtension=billingTablesExtension.replace('document.addEventListener("change",async function(ev){','window.addEventListener("change",async function(ev){');
- billingTablesExtension=billingTablesExtension.replace('Number.isInteger(v)&&v>0?(v/100).toFixed(2):""','typeof v==="string"?btEsc(v):(Number.isInteger(v)&&v>0?(v/100).toFixed(2):"")');
+ billingTablesExtension=billingTablesExtension.replace('Number.isInteger(v)&&v>0?(v/100).toFixed(2):""','typeof v==="string"?btEsc(v):(Number.isInteger(v)&&v>=0?(v/100).toFixed(2):"")');
 
  billingTablesExtension=billingTablesExtension.replace('function btTableSave(){','async function btTableSave(){');
  billingTablesExtension=billingTablesExtension.replace('var before=JSON.stringify(data);\n t.name=name;', 'if(tableId===t.id&&cart.length&&(!active||sectionId!==section)){if(!await uxConfirm("This table change will clear the current unsaved bill. Continue?"))return;}\n var before=JSON.stringify(data);\n t.name=name;');
