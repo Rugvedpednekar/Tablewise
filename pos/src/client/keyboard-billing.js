@@ -20,6 +20,7 @@ function qty(n){n=Number(n);return Number.isInteger(n)&&n>=1&&n<=999?n:null;}
 function total(){try{return calculatePreview();}catch(ex){return null;}}
 function detail(){var t=(data.tables[selected]||[]).find(function(v){return v.id===tableId;});
 var o=(data.orders||[]).find(function(v){return v.id===activeOrderId&&v.status==="open";});
+if(o&&typeof window.twParcelOrderNumber==="function"&&typeof window.twIsParcelSection==="function"&&window.twIsParcelSection(selSection()))return window.twParcelOrderNumber(o,data.openDays?.[selected]);
 return t?.name||o?.label||"Parcel";}
 function button(label,act){return '<button type="button" data-kba="'+act+'">'+label+'</button>';}
 function tableDisplayName(raw){
@@ -904,12 +905,14 @@ window.twReserveParcelOrder=function(){
   return o.id===activeOrderId&&o.restaurantId===selected&&o.status==="open";
  });
  if(open){
-  if(typeof window.twParcelOrderNumber==="function"){
+  // Opening an empty parcel displays a provisional P-number but must not
+  // persist or consume that number until an item is saved.
+  if(typeof window.twParcelOrderNumber==="function"&&Array.isArray(open.cart)&&open.cart.length){
    var old=JSON.stringify(data);
    window.twParcelOrderNumber(open,getOpenDay(true));
-   if(!saveTheData(old)){showToast("Could not reserve parcel number.");return false;}
-   kb.context="";draw();
+   if(!saveTheData(old)){showToast("Could not save parcel number.");return false;}
   }
+  kb.context="";draw();
   return true;
  }
  if(cart.length){showToast("Finish saving the current order first.");return false;}
@@ -922,8 +925,9 @@ window.twReserveParcelOrder=function(){
    label:"Parcel",parcelDayId:day.id,parcelDay:day.date,
    createdAt:now,updatedAt:now,cart:[]};
   data.orders.push(order);activeOrderId=order.id;
-  if(typeof window.twParcelOrderNumber==="function")window.twParcelOrderNumber(order,getOpenDay(true));
-  if(!saveTheData(previous))throw Error("Could not reserve the parcel order.");
+  // Save the empty draft for crash recovery but do not assign its P-number.
+  // The first saved item commits and consumes the pending daily number.
+  if(!saveTheData(previous))throw Error("Could not open the parcel order.");
   kb.context="";draw();return true;
  }catch(error){
   data=JSON.parse(previous);activeOrderId=previousId;
