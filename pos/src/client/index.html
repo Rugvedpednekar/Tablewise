@@ -186,7 +186,7 @@ async function promptItem(id){
  var name=await uxPrompt("Item name",m?m.name:"");if(name===null)return;name=name.trim().slice(0,120);if(!name)return uxAlert("Item name required.");
  var cat=await uxPrompt("Category",m?m.category:"Meals");if(cat===null)return;cat=cat.trim().slice(0,60);if(!cat)return uxAlert("Category required.");
  var p=await uxPrompt("Base price before GST (₹)",m?(m.price/100).toFixed(2):"");if(p===null)return;
- var price=parseMoney(p);if(price===null||price<=0)return uxAlert("Enter a valid positive price.");
+ var price=parseMoney(p);if(price===null||price<0)return uxAlert("Enter a valid price of zero or more.");
  var old=JSON.stringify(data),previous=m?m.price:0;
  if(m){m.code=code;m.name=name;m.category=cat;m.price=price;m.priceType="exclusive";m.available=true;}
  else{m={id:selected+"m"+data.seq++,code:code,name:name,category:cat,price:price,priceType:"exclusive",active:true,available:true,sectionPrices:{}};arr.push(m);}
@@ -244,7 +244,10 @@ function allocatePaise(total,weights){
 }
 function calculatePreview(){
  if(!cart.length)return{subtotal:0,discount:0,taxable:0,cgst:0,sgst:0,roundOff:0,grand:0,lines:[]};
- var rate=Number(branchCfg().gstRateBP||0);
+ var activeTable=(data.tables?.[selected]||[]).find(function(t){return t&&t.id===tableId;});
+ // Table 200 (Extra) is GST-free regardless of the outlet GST setting.
+ var noGst=!!activeTable&&(activeTable.noGst===true||/^(?:table\s*|t\s*)?200$/i.test(String(activeTable.name||"").trim()));
+ var rate=noGst?0:Number(branchCfg().gstRateBP||0);
  if(!Number.isInteger(rate)||rate<0||rate>5000||rate%2!==0)throw Error("Choose a valid restaurant GST rate in Settings.");
  var half=rate/2;
  var lines=cart.map(function(x){
