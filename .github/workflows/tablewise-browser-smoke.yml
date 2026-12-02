@@ -56,15 +56,14 @@ jobs:
             console.log('MENU_IMPORT_VALIDATORS',JSON.stringify(checks));
             const details=await page.evaluate(()=>{
               const html=[...document.scripts].map(x=>x.textContent||'').join(' ');
-              const start=html.indexOf('function mxReadExcel(');
-              const src=start>=0?html.slice(start,start+45000):'';
-              const output=[];
-              const exp=/\\b(?:price|amount|invalid|positive|rate)\\b/gi;
-              let match;
-              while((match=exp.exec(src))&&output.length<50){
-                const near=src.slice(Math.max(0,match.index-105),match.index+180);
-                if(/(?:<=|>=|<|>|invalid|positive|null|zero|number|empty|parse|valid)/i.test(near))
-                  output.push(near.replace(/\\s+/g,' ').slice(0,285));
+              const begin=html.indexOf('function mxReadExcel(');
+              const src=begin>=0?html.slice(Math.max(0,begin-28000),begin+38000):'';
+              const output=[];let pos=0;
+              while(output.length<45){
+                const next=src.toLowerCase().indexOf('price',pos);
+                if(next<0)break;
+                output.push(src.slice(Math.max(0,next-110),next+170).replaceAll('\\n',' ').slice(0,275));
+                pos=next+5;
               }
               return output;
             });
