@@ -43,7 +43,8 @@ test("Duplicate Name Codes are allowed and both items remain in the menu",()=>{
 test("Backend backfills shared snapshots and recalculates on every save including imports",()=>{
  expect(server).toContain('import {normalizeMenuNameCodes} from "./menu-name-code";');
  expect(server).toContain("const nameCodesAdded=normalizeMenuNameCodes(state)");
- expect(server).toContain("if (!due.length&&!renamed&&!nameCodesAdded) return;");
+ expect(server).toContain("const extraTableAdded=ensureExtraTable200(state)");
+ expect(server).toContain("if (!due.length&&!renamed&&!nameCodesAdded&&!extraTableAdded) return;");
  expect(server).toContain("normalizeMenuNameCodes(state);");
 });
 test("Name Code is an internal menu table column, never added to Excel/export code",()=>{
