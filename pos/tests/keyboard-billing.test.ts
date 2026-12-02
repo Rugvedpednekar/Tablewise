@@ -1061,3 +1061,14 @@ test("Zero-priced menu item requires entered price before quantity, while a norm
  expect(h.obj.kb.step).toBe("qty");
  expect(h.active()).toBe("kb-qty");
 });
+
+test("Legacy empty P-4 reservation is released when its first item is saved",()=>{
+ const h=harness(true,{parcel:true});
+ expect(h.window.twReserveParcelOrder()).toBe(true);
+ const order=h.data.orders[0];
+ order.parcelSeq=4;order.label="P-4";
+ h.set("kb-code","615");h.key("Enter");h.key("Enter");
+ expect(order.cart).toHaveLength(1);
+ expect(order.parcelSeq).toBeUndefined();
+ expect(order.label).toBe("Parcel");
+});
