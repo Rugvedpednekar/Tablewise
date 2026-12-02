@@ -3,6 +3,7 @@ import {websiteBridge} from "./website-bridge";
 import {closeDueBusinessDays,parseRestaurantSnapshot} from "./day-end";
 import {normalizeRestaurantNames} from "./restaurant-name";
 import {normalizeMenuNameCodes} from "./menu-name-code";
+import {ensureExtraTable200} from "./extra-table";
 import {createOwnerResetController} from "./owner-reset";
 import {createWebsiteSync,projectWebsiteCatalog} from "./website-sync";
 import {validateWebsiteSettings} from "./bridge-contract";
@@ -267,8 +268,9 @@ async function runAutomaticDayEnd() {
     const current=rows[0],state=parseRestaurantSnapshot(current.payload);
     const renamed=normalizeRestaurantNames(state);
     const nameCodesAdded=normalizeMenuNameCodes(state);
+    const extraTableAdded=ensureExtraTable200(state);
     const due=closeDueBusinessDays(state,new Date());
-    if (!due.length&&!renamed&&!nameCodesAdded) return;
+    if (!due.length&&!renamed&&!nameCodesAdded&&!extraTableAdded) return;
     const saved=await db.unsafe(
       "UPDATE demo_snapshots SET payload=$1::jsonb,version=version+1,updated_at=now() WHERE account_key='owner' AND version=$2 RETURNING version",
       [JSON.stringify(state),Number(current.version)]
@@ -277,6 +279,7 @@ async function runAutomaticDayEnd() {
       if(due.length)console.log("Auto business day ended for "+due.join(", "));
       if(renamed)console.log("Normalized legacy restaurant name to Pritam Fast Food.");
       if(nameCodesAdded)console.log("Backfilled menu name codes in shared snapshot.");
+      if(extraTableAdded)console.log("Created GST-free Extra table 200 in active outlets.");
       return;
     }
   }
