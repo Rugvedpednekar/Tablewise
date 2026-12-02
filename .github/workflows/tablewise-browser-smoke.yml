@@ -46,6 +46,15 @@ jobs:
               if(response.status()!==401)throw new Error('Unsigned request was not rejected: '+path);
             }
             await page.goto(base,{waitUntil:'domcontentloaded',timeout:45000});
+            // Inspect only non-secret validation expressions from the public
+            // compiled menu importer; no credentials, state, or customer data.
+            const checks=await page.evaluate(()=>{
+              const html=[...document.scripts].map(x=>x.textContent||'').join('\\n');
+              const segment=html.slice(Math.max(0,html.indexOf('function mxReadExcel(')),html.indexOf('function mxReadExcel(')+20000);
+              return segment.split('\\n').filter(x=>/price|rate|amount|valid|zero|positive|greater|mxImport/i.test(x)).slice(0,45).map(x=>x.slice(0,240));
+            });
+            console.log('MENU_IMPORT_VALIDATORS',JSON.stringify(checks));
+
             await page.getByRole('textbox',{name:'Username'}).waitFor({state:'visible',timeout:15000});
             await page.getByRole('button',{name:'Sign in',exact:true}).waitFor({state:'visible'});
             if(!await page.locator('input[type=password]').isVisible())throw new Error('Password field is missing');
