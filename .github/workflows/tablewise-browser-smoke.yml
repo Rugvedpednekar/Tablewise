@@ -68,6 +68,13 @@ jobs:
               return output;
             });
             console.log('MENU_PRICE_RULES',JSON.stringify(details));
+            const parser=await page.evaluate(()=>{
+              const html=[...document.scripts].map(x=>x.textContent||'').join(' ');
+              const at=html.indexOf('function mxParsePrice(');
+              return at<0?'not found':html.slice(at,at+820);
+            });
+            console.log('MENU_PRICE_PARSER',JSON.stringify(parser));
+
 
 
             await page.getByRole('textbox',{name:'Username'}).waitFor({state:'visible',timeout:15000});
