@@ -33,6 +33,7 @@ function harness(){
  const doc:any={
   body:{tagName:"BODY"},
   head:{appendChild:(n:any)=>logs.style=n.textContent},
+  getElementById:(id:string)=>id==="tw-new-zomato"?{click:()=>logs.clicks.push("zomato")}:null,
   createElement:(tag:string)=>{
    const handlers:Record<string,Function>={};
    return {id:"",tagName:tag.toUpperCase(),textContent:"",dataset:{},className:"",
@@ -430,4 +431,30 @@ test("Rerendering a saved parcel does not rewrite identical text or retrigger th
  expect(writes).toBe(1);
  h.api.renderFloor();
  expect(writes).toBe(1); // No childList mutation on unchanged label
+});
+
+test("Unused P-1 reservation is reusable, but occupied and cancelled parcels retain their numbers",()=>{
+ const h=harness();
+ h.data.orders.push({id:"unused",restaurantId:"r1",sectionId:"parcel",tableId:"",status:"open",
+  label:"P-1",parcelDayId:"r1d1",parcelSeq:1,createdAt:"2026-11-28T08:00:00Z",cart:[]});
+ expect(h.api.sequenceFor("r1d1")).toBe(1);
+ expect(h.window.twParcelOrderNumber(h.data.orders[0],h.data.openDays.r1)).toBe("P-1");
+ expect(h.data.orders[0].parcelSeq).toBe(1);
+ h.data.orders[0].status="void";h.data.orders[0].voidReason="Empty parcel abandoned";
+ expect(h.api.sequenceFor("r1d1")).toBe(1);
+ h.add("occupied","2026-11-28T10:00:00Z");
+ expect(h.api.ensureNumbers()).toBe(true);
+ expect(h.data.orders[1].parcelSeq).toBe(1);
+ expect(h.api.sequenceFor("r1d1")).toBe(2);
+ h.data.orders[1].status="void";h.data.orders[1].voidReason="Cancelled from viewing mode";
+ expect(h.api.sequenceFor("r1d1")).toBe(2);
+});
+test("Z then Enter opens the Zomato action and does not create a regular parcel",()=>{
+ const h=harness();
+ expect(h.key("z",h.doc.body)).toEqual({result:true,prevented:1,stopped:1});
+ expect(h.input.value).toBe("Z");
+ expect(h.logs.clicks).toHaveLength(0);
+ expect(h.key("Enter")).toEqual({result:true,prevented:1,stopped:1});
+ expect(h.logs.clicks).toEqual(["zomato"]);
+ expect(h.input.value).toBe("");
 });
