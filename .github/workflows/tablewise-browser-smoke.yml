@@ -46,37 +46,6 @@ jobs:
               if(response.status()!==401)throw new Error('Unsigned request was not rejected: '+path);
             }
             await page.goto(base,{waitUntil:'domcontentloaded',timeout:45000});
-            // Inspect only non-secret validation expressions from the public
-            // compiled menu importer; no credentials, state, or customer data.
-            const checks=await page.evaluate(()=>{
-              const html=[...document.scripts].map(x=>x.textContent||'').join('\\n');
-              const segment=html.slice(Math.max(0,html.indexOf('function mxReadExcel(')),html.indexOf('function mxReadExcel(')+20000);
-              return segment.split('\\n').filter(x=>/price|rate|amount|valid|zero|positive|greater|mxImport/i.test(x)).slice(0,45).map(x=>x.slice(0,240));
-            });
-            console.log('MENU_IMPORT_VALIDATORS',JSON.stringify(checks));
-            const details=await page.evaluate(()=>{
-              const html=[...document.scripts].map(x=>x.textContent||'').join(' ');
-              const begin=html.indexOf('function mxReadExcel(');
-              const src=begin>=0?html.slice(Math.max(0,begin-28000),begin+38000):'';
-              const output=[];let pos=0;
-              while(output.length<45){
-                const next=src.toLowerCase().indexOf('price',pos);
-                if(next<0)break;
-                output.push(src.slice(Math.max(0,next-110),next+170).replaceAll('\\n',' ').slice(0,275));
-                pos=next+5;
-              }
-              return output;
-            });
-            console.log('MENU_PRICE_RULES',JSON.stringify(details));
-            const parser=await page.evaluate(()=>{
-              const html=[...document.scripts].map(x=>x.textContent||'').join(' ');
-              const at=html.indexOf('function mxParsePrice(');
-              return at<0?'not found':html.slice(at,at+820);
-            });
-            console.log('MENU_PRICE_PARSER',JSON.stringify(parser));
-
-
-
             await page.getByRole('textbox',{name:'Username'}).waitFor({state:'visible',timeout:15000});
             await page.getByRole('button',{name:'Sign in',exact:true}).waitFor({state:'visible'});
             if(!await page.locator('input[type=password]').isVisible())throw new Error('Password field is missing');
