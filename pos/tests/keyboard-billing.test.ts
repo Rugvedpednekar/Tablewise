@@ -931,24 +931,21 @@ test("Cashiers cannot cancel the table or complete a discounted checkout",()=>{
  expect(h.requests).toHaveLength(0);
 });
 
-test("Opening a parcel reserves P-1 before items without allocating a bill number",()=>{
+test("Opening an unused parcel previews P-1 without consuming its number",()=>{
  const h=harness(true,{parcel:true});
- let invoiceCalls=0;
- h.window.twParcelOrderNumber=(order:any,day:any)=>{
-  if(!order.parcelSeq){order.parcelSeq=1;order.parcelDayId=day.id;order.label="P-1";}
-  return "P-"+order.parcelSeq;
- };
+ h.window.twParcelOrderNumber=()=> "P-1";
  expect(h.window.twReserveParcelOrder()).toBe(true);
  expect(h.data.orders).toHaveLength(1);
  expect(h.data.orders[0]).toMatchObject({
-  status:"open",sectionId:"parcel",tableId:"",parcelSeq:1,
-  parcelDayId:"day1",label:"P-1",cart:[]
+  status:"open",sectionId:"parcel",tableId:"",parcelDayId:"day1",label:"Parcel",cart:[]
  });
+ expect(h.data.orders[0].parcelSeq).toBeUndefined();
  expect(h.obj.screen()).toContain("P-1");
  expect(h.data.bills).toHaveLength(0);
  expect(h.obj.getActiveOrder()).toBe(h.data.orders[0].id);
  expect(h.window.twReserveParcelOrder()).toBe(true);
  expect(h.data.orders).toHaveLength(1);
+ expect(h.data.orders[0].parcelSeq).toBeUndefined();
 });
 test("Parcel P-1 can have ordinary bill no 2 without consuming its P-sequence",()=>{
  const h=harness(true,{parcel:true});
