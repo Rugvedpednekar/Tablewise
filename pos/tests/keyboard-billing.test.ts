@@ -68,13 +68,14 @@ function harness(popupAllowed=true,opts:{parcel?:boolean, deferCheckout?:boolean
    "getDraw:function(){return draw;},getSaveBill:function(){return saveBill;},getCart:function(){return cart;},getActiveOrder:function(){return activeOrderId;},getTable:function(){return tableId;}};})();");
  if(outer===source)throw Error("Could not instrument keyboard billing source");
  const params=["document","window","tab","selected","sectionId","tableId","activeOrderId","cart","data","draw","printBill","saveBill",
-  "sectionPrice","selSection","selectedName","money","e","showToast","calculatePreview","saveTheData","getOpenDay",
+  "sectionPrice","selSection","selectedName","money","parseMoney","e","showToast","calculatePreview","saveTheData","getOpenDay",
   "newInvoiceNumber","branchCfg","discountKind","discountValue","discountReason","cloudReady","cloudBusy","cloudPending",
   "cloudConflict","setTimeout","flBack","cashierOnly","cloudInFlight","snapshotRequest","twCommitCheckout","cloudOffline","twOwnOfflineProfile"];
  const args:any[]=[document,window,"pos","r1",opts.parcel?"parcel":"s1",tableId,activeOrderId,cart,data,
   ()=>{if(opts.legacyCrash)throw Error("Legacy billing renderer failed");content.innerHTML=opts.legacyFloor?"<div class='fl-root'></div>":"<div class='fl-billing'></div>";},()=>{},()=>{legacyConfirmCalls++;},
   (m:any,id:string)=>id==="parcel"?(m?.sectionPrices?.s1??null):(m?.sectionPrices?.[id]??null),()=>opts.parcel?data.sections.r1[1]:data.sections.r1[0],
   ()=>"Pritam Fast Food",(n:number)=>"₹"+((n||0)/100).toFixed(2),
+  (raw:string)=>{const t=String(raw).trim();if(!/^[0-9]{1,9}(\.[0-9]{1,2})?$/.test(t))return null;const v=t.split(".");return Number(v[0])*100+Number((v[1]||"").padEnd(2,"0"));},
   (s:any)=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"),
   (s:string)=>toasts.push(s),
   // Totals are deliberately deterministic here; the production app performs its own GST calculation.
@@ -1037,4 +1038,26 @@ test("Opening a selected dine-in table always shows Billing even without legacy 
   expect(h.active()).toBe("kb-search");
   expect(h.caret("kb-search")).toBe(1);
  }
+});
+
+test("Zero-priced menu item requires entered price before quantity, while a normal price skips it",()=>{
+ const h=harness();
+ h.data.menus.r1.push({id:"m0",code:"0",name:"EXTRA CHARGE",category:"Extras",
+  active:true,available:true,price:0,sectionPrices:{s1:0}});
+ h.draw();
+ h.set("kb-code","0");h.key("Enter");
+ expect(h.obj.kb.step).toBe("price");
+ expect(h.active()).toBe("kb-price");
+ expect(h.obj.screen()).toContain('id="kb-price"');
+ h.set("kb-price","0");h.key("Enter");
+ expect(h.obj.kb.step).toBe("price");
+ expect(h.toasts.at(-1)).toContain("greater than zero");
+ h.set("kb-price","123.45");h.key("Enter");
+ expect(h.obj.kb.step).toBe("qty");
+ expect(h.active()).toBe("kb-qty");
+ h.set("kb-qty","2");h.key("Enter");
+ expect(h.cart()[0]).toMatchObject({price:12345,qty:2,manualPrice:true});
+ h.set("kb-code","615");h.key("Enter");
+ expect(h.obj.kb.step).toBe("qty");
+ expect(h.active()).toBe("kb-qty");
 });
