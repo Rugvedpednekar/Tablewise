@@ -193,7 +193,8 @@ test("Parcel order tracking and the ordinary invoice number are independent",()=
  expect(kb).not.toContain('var number=cloudOffline?twCheckoutNumber():parcel&&!parcelNumberUsed');
  expect(kb).toContain('parcelNumber:parcel||""');
  expect(kb).toContain('parcelDayId:parcel?open?.parcelDayId:null');
- expect(kb).toContain("'<br>Parcel '+e(b.parcelNumber)");
+ expect(kb).toContain('e(b.orderType==="zomato"?"Zomato":b.orderType==="takeaway"?"Takeaway":"Parcel")');
+ expect(kb).toContain("e(b.parcelNumber)");
 });
 
 test("An open parcel is rendered as a P-number card even when legacy floor has no cards",()=>{
