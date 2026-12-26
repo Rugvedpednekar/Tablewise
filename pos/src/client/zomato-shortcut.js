@@ -4,15 +4,16 @@
 var pending=null,orderTagging=false;
 var css=document.createElement("style");css.id="tw-zomato-button-style";
 css.textContent=[
+ ".tw-new-takeaway{background:#275c92!important;color:white!important;border:1px solid #2f6f9e!important}",
  ".tw-new-zomato{background:#d62836!important;color:#fff!important;border:1px solid #b81928!important;cursor:pointer}",
  ".tw-new-zomato:hover{background:#a91c2a!important}",
  ".tw-new-zomato:focus-visible{outline:3px solid #ef8490;outline-offset:2px}",
  "/* Both actions sit beside the table/parcel counters, not in the page heading. */",
  "#content .fl-stats{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:12px!important}",
  "#content .tw-pos-quick-actions{display:flex;align-items:center;gap:14px;flex-wrap:nowrap;margin-left:22px;min-width:0}",
- "#content .tw-pos-quick-actions .tw-pos-action-btn{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;width:200px!important;min-width:200px!important;max-width:200px!important;height:56px!important;min-height:56px!important;flex:0 0 200px!important;padding:10px 15px!important;border-radius:11px!important;font-size:16px!important;font-weight:800!important;line-height:1.2!important;white-space:nowrap!important}",
+ "#content .tw-pos-quick-actions .tw-pos-action-btn{box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;width:170px!important;min-width:150px!important;max-width:200px!important;height:56px!important;min-height:56px!important;flex:1 1 160px!important;padding:10px 15px!important;border-radius:11px!important;font-size:16px!important;font-weight:800!important;line-height:1.2!important;white-space:nowrap!important}",
  "@media(max-width:1150px){#content .tw-pos-quick-actions{margin-left:0}}",
- "@media(max-width:760px){#content .tw-pos-quick-actions{margin:4px 0 0;width:100%;gap:10px;flex-wrap:nowrap}#content .tw-pos-quick-actions .tw-pos-action-btn{width:calc(50% - 5px)!important;min-width:0!important;max-width:none!important;flex:1 1 calc(50% - 5px)!important;height:52px!important;min-height:52px!important;padding:8px 9px!important;font-size:13px!important}}",
+ "@media(max-width:760px){#content .tw-pos-quick-actions{margin:4px 0 0;width:100%;gap:10px;flex-wrap:nowrap}#content .tw-pos-quick-actions .tw-pos-action-btn{width:calc(33.333% - 7px)!important;min-width:0!important;max-width:none!important;flex:1 1 calc(33.333% - 7px)!important;height:52px!important;min-height:52px!important;padding:8px 9px!important;font-size:13px!important}}",
  "@media(max-width:360px){#content .tw-pos-quick-actions{flex-wrap:wrap}#content .tw-pos-quick-actions .tw-pos-action-btn{flex:1 1 100%!important;width:100%!important}}"
 ].join("");
 document.head.appendChild(css);
@@ -38,18 +39,23 @@ function markZomato(){
   var captured=pending;
   pending=null;
   var old=JSON.stringify(data);
-  order.channel="zomato";
-  order.source="Zomato";
-  order.zomatoOrderId=captured.orderId;
-  if(!/^zomato\b/i.test(String(order.label||""))){
-    order.label="Zomato #"+order.zomatoOrderId;
-  }
+  var kind=captured.kind||"zomato";
+  order.channel=kind;
+  order.source=kind==="zomato"?"Zomato":"Takeaway";
+  order.orderType=kind;
+  if(kind==="zomato"&&captured.orderId)order.zomatoOrderId=captured.orderId;
+  else delete order.zomatoOrderId;
+  var matching=(data.sections?.[selected]||[]).find(function(section){
+   return String(section.name||"").toLowerCase().replace(/[^a-z0-9]/g,"")===kind&&section.active!==false;
+  });
+  if(matching){order.sectionId=matching.id;sectionId=matching.id;}
+  order.label=kind==="zomato"?"Zomato":"Takeaway";
   if(!saveTheData(old))return;
   draw();
-  showToast("Zomato #"+order.zomatoOrderId+" opened. Add items to save its P-number.");
+  showToast((kind==="zomato"?"Zomato":"Takeaway")+(order.zomatoOrderId?" #"+order.zomatoOrderId:"")+" opened. Its running number is assigned when you save the first item.");
  }finally{orderTagging=false;}
 }
-function arrangeActions(parcel,zomato){
+function arrangeActions(parcel,zomato,takeaway){
  // Keep both original clickable elements: this preserves Parcel's existing
  // handlers and the Zomato handler that programmatically clicks Parcel.
  var floor=document.querySelector("#content .fl-root:not(.fl-billing)");
@@ -63,7 +69,9 @@ function arrangeActions(parcel,zomato){
  }
  parcel.classList.add("tw-pos-action-btn");
  zomato.classList.add("tw-pos-action-btn");
+ takeaway.classList.add("tw-pos-action-btn");
  if(parcel.parentElement!==row)row.appendChild(parcel);
+ if(takeaway.parentElement!==row)row.appendChild(takeaway);
  if(zomato.parentElement!==row)row.appendChild(zomato);
 }
 function install(){
@@ -78,28 +86,41 @@ function install(){
   zomato.title="Open a new Zomato-tagged parcel order";
   parcel.insertAdjacentElement("afterend",zomato);
  }
- arrangeActions(parcel,zomato);
+ var takeaway=document.getElementById("tw-new-takeaway");
+ if(!takeaway){
+  takeaway=document.createElement("button");
+  takeaway.type="button";takeaway.id="tw-new-takeaway";takeaway.className="tw-new-takeaway";
+  takeaway.textContent="+ Takeaway";
+  takeaway.title="Open a separate Takeaway order";
+  zomato.insertAdjacentElement("beforebegin",takeaway);
+ }
+ arrangeActions(parcel,zomato,takeaway);
 }
 document.addEventListener("click",async function(ev){
- var button=ev.target.closest&&ev.target.closest("#tw-new-zomato");
+ var button=ev.target.closest&&ev.target.closest("#tw-new-zomato, #tw-new-takeaway");
  if(!button)return;
  ev.preventDefault();ev.stopImmediatePropagation();
  if(tab!=="pos"||!cloudReady||cloudConflict){uxAlert("Open billing and finish cloud synchronization before creating Zomato orders.");return;}
  var source=findNewParcel();
  if(!source){uxAlert("Open the tables/parcel screen first.");return;}
- var entered=await uxPrompt("Enter Zomato Order ID (required)");
- if(entered===null)return;
- var orderId=String(entered).trim();
- if(!orderId||orderId.length>80||/[<>\\r\\n]/.test(orderId)){
-  uxAlert("Enter a valid Zomato order ID (1–80 characters).");return;
- }
- var key=orderId.toLowerCase();
- if((data.orders||[]).some(function(o){return o.restaurantId===selected&&String(o.zomatoOrderId||"").trim().toLowerCase()===key;})||
-    (data.bills||[]).some(function(b){return b.restaurantId===selected&&String(b.zomatoOrderId||"").trim().toLowerCase()===key;})){
-  uxAlert("This Zomato order ID is already used for this restaurant.");return;
+ var kind=button.id==="tw-new-takeaway"?"takeaway":"zomato";
+ var orderId="";
+ if(kind==="zomato"){
+  var entered=await uxPrompt("Zomato Order ID (optional, up to 64 characters)","");
+  if(entered===null)return;
+  orderId=String(entered).trim();
+  if(orderId.length>64||/[<>\\r\\n]/.test(orderId)){
+   uxAlert("Zomato order IDs must be 64 characters or fewer.");return;
+  }
+  var key=orderId.toLowerCase();
+  if(key&&((data.orders||[]).some(function(o){return o.restaurantId===selected&&String(o.zomatoOrderId||"").trim().toLowerCase()===key;})||
+    (data.bills||[]).some(function(b){return b.restaurantId===selected&&String(b.zomatoOrderId||"").trim().toLowerCase()===key;}))){
+   uxAlert("This Zomato order ID is already used for this restaurant.");return;
+  }
  }
  if(tab!=="pos"||!cloudReady||cloudConflict)return;
  pending={
+   kind:kind,
    orderId:orderId,
    restaurant:selected,
    orderIds:new Set((data.orders||[]).map(function(o){return String(o.id);})),
