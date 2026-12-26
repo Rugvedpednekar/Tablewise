@@ -617,7 +617,7 @@ return '<tr><td>'+e(x.name)+(x.comment?'<small>'+e(x.comment)+'</small>':'')+
 var doc='<!doctype html><html><head><meta charset="utf-8"><title>Bill '+e(b.number)+'</title><style>@page{size:'+
 (cfg.receiptWidth==="58"?"58":"80")+'mm auto;margin:2mm}body{font:12px Arial;max-width:350px;margin:auto;color:#111}h3,p{text-align:center}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{padding:5px 2px;border-bottom:1px dotted #aaa;text-align:right}td:nth-child(2),th:nth-child(2){text-align:left}.total{display:flex;justify-content:space-between;padding:5px 0}.grand{font-size:17px;border-top:1px solid #222;font-weight:800}</style></head><body>'+
 '<h3>'+e(cfg.legalName||selectedName())+'</h3><p>'+e(cfg.address||"")+'<br>Bill #'+e(b.number)+
- (b.parcelNumber?'<br>Parcel '+e(b.parcelNumber):"")+
+ (b.parcelNumber?'<br>'+e(b.orderType==="zomato"?"Zomato":b.orderType==="takeaway"?"Takeaway":"Parcel")+' '+e(b.parcelNumber):"")+
  (b.zomatoOrderId?'<br>Zomato Order ID: '+e(b.zomatoOrderId):"")+
  ' · '+e(b.businessDate||b.day)+'<br>'+e(b.sectionName||"")+' '+e(b.tableName||"")+'</p>'+
 (b.customerGstin?'<p>Customer GSTIN: '+e(b.customerGstin)+'<br>'+e(b.customerGstName||"")+'</p>':"")+
