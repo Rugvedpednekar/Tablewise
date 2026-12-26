@@ -3,7 +3,7 @@
 (function(){
 "use strict";
 var kb={mode:"add",step:"code",selected:0,edit:-1,item:null,search:"",cursor:0,shiftIndex:0,pendingShiftId:"",context:"",
- discount:"",discountType:"percent",instruction:"",gstin:"",gstName:"",busy:false,checkout:null};
+ discount:"",discountType:"percent",discountReason:"",instruction:"",gstin:"",gstName:"",busy:false,checkout:null};
 function current(){return tab==="pos"&&!!document.getElementById("twkb");}
 function eligible(){return tab==="pos"&&!!document.querySelector("#content .fl-billing");}
 function menu(){var items=data.menus&&data.menus[selected];return (Array.isArray(items)?items:[]).filter(function(m){return m&&typeof m==="object"&&m.active!==false&&m.available!==false&&sectionPrice(m,sectionId)!==null;});}
@@ -28,7 +28,7 @@ function tableDisplayName(raw){
  return /^\d+$/.test(value)?"Table "+value:(value||"this table");
 }
 function screen(){
-var viewing=kb.mode==="view",showEditor=!viewing||kb.step==="qty",item=kb.item,p=total(),section=selSection();
+var viewing=kb.mode==="view",showEditor=!viewing||kb.step==="qty"||kb.step==="price",item=kb.item,p=total(),section=selSection();
 var lines=cart.map(function(v,i){var active=viewing&&kb.selected===i;
 return '<button type="button" role="option" aria-selected="'+active+'" class="kb-line '+(active?'kb-on kb-current':'')+
 '" data-kba="line" data-index="'+i+'"><span class="kb-line-code">'+e(v.code)+'</span>'+
@@ -63,7 +63,7 @@ var body='<div id="twkb" class="fl-root fl-billing"><div class="kb-head">'+butto
 '<div class="kb-item"><small>Selected Item</small><strong id="kb-live-name">'+e(item?.name||"—")+'</strong><small id="kb-live-price">'+(item?money(item.price):"Enter code to select")+'</small></div>'+
 '<label for="kb-price">Item Price (₹)'+(kb.step==="price"?" · Enter a price":"")+'</label><input id="kb-price" inputmode="decimal" autocomplete="off" value="'+(item&&item.price>0?(item.price/100).toFixed(2):"")+'"'+(kb.step==="price"?"":" readonly")+'>'+
 '<label for="kb-qty">Quantity</label><input id="kb-qty" inputmode="numeric" maxlength="3" autocomplete="off" value="'+(item?.qty||1)+'"'+(kb.step==="qty"?'':' readonly')+'>'+
-'<label for="kb-comment">Item comment (optional)</label><input id="kb-comment" maxlength="150" autocomplete="off" value="'+e(item?.comment||"")+'"'+(kb.step==="qty"?'':' readonly')+'>'+
+'<label for="kb-comment">Item comment (optional)</label><input id="kb-comment" maxlength="250" autocomplete="off" value="'+e(item?.comment||"")+'"'+(kb.step==="qty"?'':' readonly')+'>'+
 '<div class="kb-editor-controls kb-actions">'+button('0 · Add new','add')+button(cart.length?'Esc / - · View':'Esc / - · Tables','view')+'</div>'+
  '<div class="kb-editor-print-control">'+button('5 · Print Bill','preview')+'</div>'+
  '<div class="kb-touch-controls kb-touch-entry" aria-label="Item entry touch controls">'+
@@ -275,7 +275,7 @@ function reset(){
 var key=selected+"|"+sectionId+"|"+tableId+"|"+activeOrderId;
 if(key===kb.context)return;
 kb.context=key;kb.mode="add";kb.step="code";kb.item=null;kb.edit=-1;kb.selected=0;kb.shiftIndex=0;
-kb.discount="";kb.discountType="percent";kb.instruction="";kb.gstin="";kb.gstName="";
+kb.discount="";kb.discountType="percent";kb.discountReason="";kb.instruction="";kb.gstin="";kb.gstName="";
 }
 function enterView(){
  // Empty orders return to Tables. For parcels, Esc is a one-key save-and-return
@@ -361,7 +361,7 @@ if(kb.step!=="qty"||!kb.item)return;
 if(!Number.isSafeInteger(kb.item.price)||kb.item.price<=0){showToast("Enter a valid item price first.");return;}
 var v=qty(document.getElementById("kb-qty")?.value);
 if(!v){showToast("Enter quantity from 1 to 999.");return;}
-var comment=(document.getElementById("kb-comment")?.value||"").trim().slice(0,150);
+var comment=(document.getElementById("kb-comment")?.value||"").trim().slice(0,250);
 var old=JSON.parse(JSON.stringify(cart)),view=kb.mode==="view";
 if(kb.edit>=0&&cart[kb.edit]){cart[kb.edit].qty=v;cart[kb.edit].comment=comment;cart[kb.edit].price=kb.item.price;cart[kb.edit].manualPrice=!!kb.item.manualPrice;}
 else cart.push(Object.assign({},kb.item,{qty:v,comment:comment,addedAt:new Date().toISOString()}));
