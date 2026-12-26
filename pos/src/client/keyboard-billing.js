@@ -629,7 +629,7 @@ var doc='<!doctype html><html><head><meta charset="utf-8"><title>Bill '+e(b.numb
 '<div class="total grand">TOTAL <b>'+money(b.total)+'</b></div>'+
 (b.billInstruction?'<p>Instruction on Bill: '+e(b.billInstruction)+'</p>':"")+
 (typeof twReceiptPending==="function"&&twReceiptPending(b)?'<p><strong>OFFLINE COPY · SYNC PENDING</strong></p>':'')+
-'<p>'+e(cfg.footer||"Thank you!")+'</p><p><small>DEMO RECEIPT — NOT A VALID TAX INVOICE</small></p></body></html>';
+'<p>'+e(cfg.footer||"Thank you!")+'</p><p><small>RECEIPT</small></p></body></html>';
 try{w.document.open();w.document.write(doc);w.document.close();w.focus();
 setTimeout(function(){try{if(!w.closed)w.print();}catch(ex){}},160);return true;}
 catch(ex){try{w.close();}catch(ignored){}return false;}
