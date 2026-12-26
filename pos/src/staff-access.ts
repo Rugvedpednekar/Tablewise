@@ -127,7 +127,8 @@ export function cashierUpdate(before: Row, proposed: Row, offline=false): Row | 
       continue;
     }
     const completed=next.status==="billed"&&closingOrders.has(id);
-    if (!emptyRelease(next) && (!completed||(offline&&!validOrderCart(before,next,previous)))) return null;
+    const trulyEmptyRelease=emptyRelease(next)&&rows(previous.cart).length===0&&rows(previous.kots).length===0;
+    if(!trulyEmptyRelease&&(!completed||(offline&&!validOrderCart(before,next,previous))))return null;
   }
   for (const [id, order] of orders) {
     if (!oldOrders.has(id) && ((order.status !== "open" && !emptyRelease(order) &&
