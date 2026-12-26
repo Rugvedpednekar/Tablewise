@@ -3,7 +3,7 @@ import {websiteBridge} from "./website-bridge";
 import {closeDueBusinessDays,parseRestaurantSnapshot} from "./day-end";
 import {normalizeRestaurantNames} from "./restaurant-name";
 import {normalizeMenuNameCodes} from "./menu-name-code";
-import {ensureExtraTable200} from "./extra-table";
+import {ensureExtraTable200,ensurePvtTableLayout} from "./extra-table";
 import {enableZeroPriceMenuImport} from "./zero-price-menu-import";
 import {createOwnerResetController} from "./owner-reset";
 import {createWebsiteSync,projectWebsiteCatalog} from "./website-sync";
@@ -271,8 +271,9 @@ async function runAutomaticDayEnd() {
     const renamed=normalizeRestaurantNames(state);
     const nameCodesAdded=normalizeMenuNameCodes(state);
     const extraTableAdded=ensureExtraTable200(state);
+    const pvtTablesAdded=ensurePvtTableLayout(state);
     const due=closeDueBusinessDays(state,new Date());
-    if (!due.length&&!renamed&&!nameCodesAdded&&!extraTableAdded) return;
+    if (!due.length&&!renamed&&!nameCodesAdded&&!extraTableAdded&&!pvtTablesAdded) return;
     const saved=await db.unsafe(
       "UPDATE demo_snapshots SET payload=$1::jsonb,version=version+1,updated_at=now() WHERE account_key='owner' AND version=$2 RETURNING version",
       [JSON.stringify(state),Number(current.version)]
