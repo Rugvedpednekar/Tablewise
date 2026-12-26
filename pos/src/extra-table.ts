@@ -52,3 +52,62 @@ export function ensureExtraTable200(state: any): boolean {
  }
  return changed;
 }
+
+/**
+ * PVT floor defaults: Non AC tables 1–10 and AC tables 21–35.
+ * The migration never deletes other tables, changes historical orders or
+ * moves an occupied table to another pricing section.
+ */
+export function ensurePvtTableLayout(state: any): boolean {
+ if (!state || !Array.isArray(state.restaurants) || !state.sections || !state.tables) return false;
+ let changed = false;
+ const normalized = (value: unknown) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+ for (const outlet of state.restaurants) {
+  if (!outlet || outlet.active === false || !(
+   normalized(outlet.name) === "pvt" || normalized(outlet.id) === "pvt" ||
+   normalized(outlet.code) === "pvt" || normalized(outlet.shortCode) === "pvt"
+  )) continue;
+  const id = outlet.id;
+  if (!Array.isArray(state.sections[id])) { state.sections[id] = []; changed = true; }
+  if (!Array.isArray(state.tables[id])) { state.tables[id] = []; changed = true; }
+  const sections = state.sections[id], tables = state.tables[id];
+  const findSection = (name: string) => sections.find((section: any) =>
+   normalized(section?.name) === normalized(name) && section.active !== false && section.kind === "dine-in");
+  const nonAc = findSection("Non AC") || sections.find((section: any) =>
+   section?.kind === "dine-in" && section.active !== false && normalized(section.name) === "dinein");
+  const ac = findSection("AC");
+  if (!nonAc || !ac) continue;
+  const occupied = new Set((Array.isArray(state.orders) ? state.orders : [])
+   .filter((order: any) => order?.restaurantId === id && order?.status === "open")
+   .map((order: any) => String(order.tableId || "")));
+  for (const [target, start, end] of [[nonAc, 1, 10], [ac, 21, 35]] as const) {
+   for (let number = start; number <= end; number++) {
+    const label = String(number);
+    const matches = tables.filter((table: any) => {
+     if (!table) return false;
+     const name = String(table.name || "").trim();
+     return /^(?:table\s*|t\s*)?\d+$/i.test(name) &&
+       Number(name.replace(/^(?:table\s*|t\s*)/i, "")) === number;
+    });
+    // Never create two visible tables with the same number.
+    const current = matches.find((t: any) => t.sectionId === target.id) || matches[0];
+    if (current) {
+     if (current.sectionId !== target.id && !occupied.has(String(current.id))) {
+      current.sectionId = target.id;
+      changed = true;
+     }
+     if (current.sectionId === target.id && current.active === false && !occupied.has(String(current.id))) {
+      current.active = true;
+      changed = true;
+     }
+     continue;
+    }
+    const tableId = id + "-floor-" + label;
+    if (tables.some((t: any) => t?.id === tableId)) continue;
+    tables.push({id: tableId, name: label, sectionId: target.id, active: true});
+    changed = true;
+   }
+  }
+ }
+ return changed;
+}
