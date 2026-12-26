@@ -228,7 +228,19 @@ function ensureReferenceModel(){
 ensureReferenceModel();
 function sectionList(){return(data.sections[selected]||[]).filter(function(x){return x.active;});}
 function selSection(){return(data.sections[selected]||[]).find(function(x){return x.id===sectionId;})||sectionList()[0];}
-function sectionPrice(m,sid){if(!m||!m.sectionPrices)return null;var x=m.sectionPrices[sid];return x===null||x===undefined?null:x;}
+function sectionPrice(m,sid){
+ if(!m)return null;
+ var sections=data.sections?.[selected]||[];
+ var normal=function(name){return String(name||"").toLowerCase().replace(/[^a-z0-9]+/g,"");};
+ var baseSection=sections.find(function(s){return normal(s?.name)==="nonac";})||
+  sections.find(function(s){return s?.kind==="dine-in"&&normal(s?.name)==="dinein";});
+ var rates=m.sectionPrices||{};
+ var base=baseSection?rates[baseSection.id]:undefined;
+ if(base===undefined||base===null)base=m.price;
+ var x=rates[sid];
+ if(x===undefined||x===null)x=base;
+ return Number.isSafeInteger(x)&&x>=0?x:null;
+}
 function branchCfg(rid){return data.branchSettings[rid||selected]||{};}
 function fyOf(d){var y=Number(d.slice(0,4)),m=Number(d.slice(5,7));var z=m>=4?y:y-1;return String(z%100).padStart(2,"0")+String((z+1)%100).padStart(2,"0");}
 function divHalf(a,b){var x=BigInt(a),y=BigInt(b);return Number((x+y/2n)/y);}
@@ -261,7 +273,7 @@ function calculatePreview(){
   var v=parseMoney(discountValue);if(v===null||v<=0)throw Error("Enter a valid positive discount.");
   if(discountKind==="percent"){if(v>10000)throw Error("Discount percentage cannot exceed 100.");disc=divHalf(BigInt(subtotal)*BigInt(v),10000n);}
   else{disc=v;if(disc>subtotal)throw Error("Discount exceeds subtotal.");}
-  if(discountReason.trim().length<3)throw Error("A discount reason is required.");
+  if(discountReason.trim().length<3||discountReason.trim().length>200)throw Error("A discount reason of 3–200 characters is required.");
  }
  var alloc=allocatePaise(disc,lines.map(function(x){return x.gross;}));
  var taxable=0,cgst=0,sgst=0,before=0;
@@ -529,7 +541,7 @@ document.addEventListener("click",async function(evt){
    var code=await uxPrompt("Item code to edit for "+sec3.name+" (e.g. 101):");if(!code)return;
    var item=(data.menus[selected]||[]).find(function(m){return m.code.toLowerCase()===code.trim().toLowerCase();});if(!item)throw Error("Item code not found");
    var current=sectionPrice(item,id),val=await uxPrompt("Price in "+sec3.name+" for "+item.name+". Leave empty to remove item from section.",current===null?"":(current/100).toFixed(2));
-   if(val===null)return;var cost=val.trim()?parseMoney(val):null;if(val.trim()&&(cost===null||cost<=0))throw Error("Invalid section price");
+   if(val===null)return;var cost=val.trim()?parseMoney(val):null;if(val.trim()&&(cost===null||cost<0))throw Error("Invalid section price");
    item.sectionPrices[id]=cost;persist();draw();return;
   }
   if(a==="newtable"){
