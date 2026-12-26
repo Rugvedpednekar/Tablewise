@@ -346,10 +346,50 @@ try{
  // A pending parcel is never a table; retain its parcel identity across saves.
  if(isCurrentParcel()){order.tableId="";if(!order.label||order.label==="Order")order.label="Parcel";}
  order.cart=JSON.parse(JSON.stringify(cart));order.updatedAt=new Date().toISOString();
+ if(cart.length&&!order.businessDayId){
+  var openedDay=getOpenDay(true);
+  order.businessDayId=openedDay.id;order.businessDate=openedDay.date;
+ }
  if(!saveTheData(prev)){activeOrderId=old;return false;}
  kb.context=selected+"|"+sectionId+"|"+tableId+"|"+activeOrderId;
  return true;
 }catch(ex){data=JSON.parse(prev);activeOrderId=old;showToast("Could not save order.");return false;}
+}
+function saveKOT(){
+ if(!cart.length){showToast("Add an item before saving a KOT.");return;}
+ var currentOrder=(data.orders||[]).find(function(o){return o.id===activeOrderId&&o.status==="open"&&o.restaurantId===selected;});
+ if(!currentOrder){showToast("Save the items before generating a KOT.");return;}
+ var items=cart.map(function(line){
+  return {id:line.id,code:String(line.code||""),name:String(line.name||""),qty:line.qty,
+   price:line.price,instructions:String(line.comment||"").slice(0,250)};
+ });
+ if(items.some(function(line){return !Number.isSafeInteger(line.qty)||line.qty<1||line.qty>999||
+    !Number.isSafeInteger(line.price)||line.price<=0||line.instructions.length>250;})){
+  showToast("KOT item quantity or price is invalid.");return;
+ }
+ if(cashierOnly()&&cart.some(function(line){
+  var item=(data.menus[selected]||[]).find(function(m){return m.id===line.id;});
+  var configured=sectionPrice(item,sectionId);
+  var earlier=(currentOrder.kots||[]).some(function(kot){
+   return (kot.items||[]).some(function(x){return x.id===line.id&&x.price===line.price;});
+  });
+  return !!line.manualPrice||(!earlier&&configured!==line.price);
+ })){
+  showToast("Only an owner or manager can save a KOT with a price override.");return;
+ }
+ var existing=currentOrder.kots||[];
+ if(existing.length&&JSON.stringify(existing[existing.length-1].items)===JSON.stringify(items)){
+  showToast("No item changes since the last KOT.");return;
+ }
+ var before=JSON.stringify(data),day=getOpenDay(true);
+ if(!currentOrder.businessDayId){currentOrder.businessDayId=day.id;currentOrder.businessDate=day.date;}
+ var batch={batchNumber:existing.length+1,createdAt:new Date().toISOString(),
+  businessDayId:currentOrder.businessDayId,businessDate:currentOrder.businessDate,items:items};
+ currentOrder.kots=existing.concat([batch]);
+ currentOrder.updatedAt=batch.createdAt;
+ if(!saveTheData(before)){showToast("Could not save KOT. Retry.");return;}
+ showToast("KOT batch "+batch.batchNumber+" saved with "+items.length+" line(s).");
+ paint();
 }
 function savePrice(){
  if(kb.step!=="price"||!kb.item)return;
@@ -386,6 +426,10 @@ function closeEmptyTable(){
   showToast("This table has a saved order. Reopen it before closing.");return;
  }
  if(opens.length){
+  if(opens.some(function(o){return Array.isArray(o.kots)&&o.kots.length;})){
+   if(cashierOnly()||cloudOffline){showToast("A manager must cancel an order with saved KOTs and give a reason.");return;}
+   return cancelTable();
+  }
   opens.forEach(function(o){
    o.status="void";o.voidAt=now;o.voidReason="Empty table closed";
   });
