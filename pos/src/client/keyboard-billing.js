@@ -658,7 +658,7 @@ function printAndComplete(){
    if(!order)throw Error("Reopen the saved order before printing.");
    discountKind=kb.discount.trim()?kb.discountType:"none";
    discountValue=kb.discount.trim()?kb.discount:"";discountReason=kb.discount.trim()?kb.discountReason.trim():"";
-   var calc=calculatePreview();if(calc.grand<=0)throw Error("Bill total must be above zero.");
+   var calc=calculatePreview();if(calc.grand<0)throw Error("Bill total cannot be negative.");
    var bill=invoice(calc);bill.checkoutOrderId=order.id;
    order.status="billed";data.bills.push(bill);
    data.audit.push({action:"bill_completed",billNumber:bill.number,restaurantId:selected,at:bill.time});
