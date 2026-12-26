@@ -119,7 +119,7 @@
    '<div class="tw-mobile-receipt-line tw-mobile-receipt-total"><span>TOTAL</span><strong>'+money(b.total)+'</strong></div>'+
    '<p>'+e(b.status==="cancelled"?"CANCELLED":cfg.footer||"Thank you!")+'</p>'+
    (pending?'<p><strong>OFFLINE COPY · SYNC PENDING</strong></p>':'')+
-   '<small>DEMO RECEIPT — NOT A VALID TAX INVOICE</small></div>';
+   '<small>RECEIPT</small></div>';
   backdrop.innerHTML='<div class="tw-mobile-receipt-card"><h3>Receipt · '+e(title)+'</h3>'+
    paper+'<div class="tw-mobile-receipt-actions">'+
    '<button type="button" id="tw-mobile-receipt-print">Print Receipt</button>'+
