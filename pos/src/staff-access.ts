@@ -122,7 +122,8 @@ export function cashierUpdate(before: Row, proposed: Row, offline=false): Row | 
     if (next.restaurantId !== previous.restaurantId) return null;
     if (previous.status !== "open") continue;
     if (next.status === "open"){
-      if (!isDeepStrictEqual(previous, next) && !validOrderCart(before, next, previous)) return null;
+      if (!isDeepStrictEqual(previous,next) &&
+          (!validOrderCart(before,next,previous)||!validKotAppend(before,previous,next,true)))return null;
       continue;
     }
     const completed=next.status==="billed"&&closingOrders.has(id);
@@ -130,7 +131,8 @@ export function cashierUpdate(before: Row, proposed: Row, offline=false): Row | 
   }
   for (const [id, order] of orders) {
     if (!oldOrders.has(id) && ((order.status !== "open" && !emptyRelease(order) &&
-        !(offline&&order.status==="billed"&&closingOrders.has(id))) || !validOrderCart(before, order))) return null;
+        !(offline&&order.status==="billed"&&closingOrders.has(id))) || !validOrderCart(before,order)||
+        !validKotAppend(before,undefined,order,true))) return null;
   }
   if (!Object.entries(before.openDays || {}).every(([key, value]) =>
     isDeepStrictEqual(proposed.openDays?.[key], value))) return null;
@@ -162,8 +164,19 @@ export function validateCheckout(before: Row | null, next: Row, offline=false) {
         typeof bill.number !== "string" || !bill.number.trim() || invoiceNumbers.has(number) ||
         rows(next.closings).some(closing => closing.restaurantId === bill.restaurantId &&
           (closing.dayId === day.id || closing.day === day.date))) return false;
+    if(!validateBillAgainstOrder(before||next,bill,order||(offline?updated:undefined)))return false;
     invoiceNumbers.add(number);
     billedOrders.add(updated.id);
+  }
+  const originals=byId(before?.orders);
+  for(const nextOrder of rows(next.orders)){
+   const earlier=originals.get(nextOrder.id);
+   if(!earlier)continue;
+   if(!validKotAppend(before||next,earlier,nextOrder,false))return false;
+   if(earlier.status==="open"&&nextOrder.status==="void"&&
+     (rows(earlier.cart).length||rows(earlier.kots).length)&&
+     (typeof nextOrder.voidReason!=="string"||nextOrder.voidReason.trim().length<3||
+      nextOrder.voidReason.trim().length>200))return false;
   }
   return true;
 }
