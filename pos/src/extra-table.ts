@@ -7,8 +7,33 @@ export function ensureExtraTable200(state: any): boolean {
  for (const restaurant of state.restaurants) {
   if (!restaurant || restaurant.active === false || typeof restaurant.id !== "string") continue;
   const id = restaurant.id;
-  const sections = Array.isArray(state.sections[id]) ? state.sections[id] : [];
-  const dineIn = sections.find((s: any) => s && s.active !== false && s.kind === "dine-in");
+  if (!Array.isArray(state.sections[id])) state.sections[id] = [];
+  const sections = state.sections[id];
+  const normalized = (name: unknown) => String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  // Keep section IDs stable so previously saved tables, orders and invoices
+  // continue to refer to the same pricing section.
+  let nonAc = sections.find((s: any) => normalized(s?.name) === "nonac");
+  if (!nonAc) {
+   nonAc = sections.find((s: any) => s && s.kind === "dine-in" && normalized(s.name) === "dinein");
+   if (nonAc) { nonAc.name = "Non AC"; changed = true; }
+  }
+  if (!nonAc) {
+   nonAc = { id: id + "-nonac", name: "Non AC", kind: "dine-in", active: true };
+   if (!sections.some((s: any) => s.id === nonAc.id)) { sections.push(nonAc); changed = true; }
+  }
+  const required = [
+   ["AC","dine-in"],["Parcel","takeaway"],["Takeaway","takeaway"],["Zomato","takeaway"],
+  ];
+  for (const [name, kind] of required) {
+   const existing = sections.find((s: any) => normalized(s?.name) === normalized(name));
+   if (existing) continue;
+   const sectionId = id + "-type-" + normalized(name);
+   if (sections.some((s: any) => s.id === sectionId)) continue;
+   sections.push({ id: sectionId, name, kind, active: true });
+   changed = true;
+  }
+  const dineIn = nonAc && nonAc.active !== false ? nonAc
+   : sections.find((s: any) => s && s.active !== false && s.kind === "dine-in");
   if (!dineIn) continue;
   if (!Array.isArray(state.tables[id])) state.tables[id] = [];
   const tables = state.tables[id];
