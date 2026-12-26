@@ -14,7 +14,7 @@ export function ensureExtraTable200(state: any): boolean {
   // continue to refer to the same pricing section.
   let nonAc = sections.find((s: any) => normalized(s?.name) === "nonac");
   if (!nonAc) {
-   nonAc = sections.find((s: any) => s && s.kind === "dine-in" && normalized(s.name) === "dinein");
+   nonAc = sections.find((s: any) => s && s.kind === "dine-in" && (normalized(s.name) === "dinein" || !normalized(s.name)));
    if (nonAc) { nonAc.name = "Non AC"; changed = true; }
   }
   if (!nonAc) {
