@@ -167,7 +167,7 @@ tpRender=function(){
  if(tpArcForm&&tpArcForm.id&&!tpPayrollMatchesRestaurant(tpEmp(tpArcForm.id)))tpArcForm=null;
  if(tpCommissionOpen&&!tpPayrollMatchesRestaurant(tpEmp(tpCommissionOpen)))tpCommissionOpen=null;
  if(tpTab==="left"){
-  return tpTop()+tpArcLeftPage()+'<footer class="tp-footer">Archived employees are outside active payroll · Browser-local demonstration</footer></div>';
+  return tpTop()+tpArcLeftPage()+'<footer class="tp-footer">Archived employees are outside active payroll · Records are stored on this device</footer></div>';
  }
  return tpArcBaseRender();
 };
