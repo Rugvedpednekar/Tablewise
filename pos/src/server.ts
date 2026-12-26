@@ -506,7 +506,7 @@ Bun.serve({port:Number(Bun.env.PORT||3000),async fetch(req,server){
   const text=await req.text();if(text.length>2500000)return res({error:"Payload too large"},413);
   let b;try{b=JSON.parse(text)}catch{return res({error:"Invalid JSON"},400)}
   let v=b?.version,state=b?.state;
-  if(!Number.isSafeInteger(v)||v<0||state?.schema!==1||!Array.isArray(state.restaurants)||(state.restaurants.length<1||state.restaurants.length>50||!state.restaurants.some(r=>r&&r.active!==false))||!Array.isArray(state.bills)||!Array.isArray(state.employees)||!Array.isArray(state.closings)||!state.menus||!Number.isSafeInteger(state.seq))return res({error:"Invalid demo schema"},422);
+  if(!Number.isSafeInteger(v)||v<0||state?.schema!==1||!Array.isArray(state.restaurants)||(state.restaurants.length<1||state.restaurants.length>50||!state.restaurants.some(r=>r&&r.active!==false))||!Array.isArray(state.bills)||!Array.isArray(state.employees)||!Array.isArray(state.closings)||!state.menus||!Number.isSafeInteger(state.seq))return res({error:"Invalid workspace schema"},422);
   normalizeRestaurantNames(state);
   normalizeMenuNameCodes(state);
   try{const status=await ownerReset.status();
