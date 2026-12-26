@@ -598,10 +598,14 @@ return {id:cloudOffline?"b-"+crypto.randomUUID():"b"+data.seq++,number:number,re
 type:sec?.kind||"dine-in",sectionName:sec?.name||"",sectionId:sectionId,tableName:parcel||table?.name||"",
 parcelNumber:parcel||"",parcelSeq:parcel?open?.parcelSeq:null,
 parcelDayId:parcel?open?.parcelDayId:null,status:"paid",payments:[],
-subtotal:calc.subtotal,discount:calc.discount,discountKind:discountKind,discountReason:discountReason,taxable:calc.taxable,
+subtotal:calc.subtotal,discount:calc.discount,discountKind:discountKind,
+discountRateBP:discountKind==="percent"&&discountValue?parseMoney(discountValue):null,
+discountReason:discountReason,taxable:calc.taxable,
 cgst:calc.cgst,sgst:calc.sgst,roundOff:calc.roundOff,total:calc.grand,issuer:JSON.parse(JSON.stringify(branchCfg())),
 customerGstin:kb.gstin,customerGstName:kb.gstName,billInstruction:kb.instruction,
 zomatoOrderId:open?.zomatoOrderId||"",channel:open?.channel||"",
+orderType:open&&typeof window.twOrderType==="function"?window.twOrderType(open):
+  (sec?.name||"Non AC"),
 items:calc.lines.map(function(x,i){return Object.assign({},x,{comment:cart[i]?.comment||""});})};
 }
 function printable(b,win){
