@@ -30,8 +30,13 @@ function twOrderType(order){
  var sec=(data.sections?.[selected]||[]).find(function(x){return x&&x.id===order?.sectionId;});
  var name=String(sec?.name||"").toLowerCase().replace(/[^a-z0-9]+/g,"");
  var channel=String(order?.channel||order?.source||"").toLowerCase().replace(/[^a-z0-9]+/g,"");
- if(channel==="zomato"||name==="zomato")return "zomato";
- if(channel==="takeaway"||name==="takeaway")return "takeaway";
+ var explicit=String(order?.orderType||"").toLowerCase();
+ if(explicit==="zomato"||explicit==="takeaway"||explicit==="parcel")return explicit;
+ if(name==="parcel")return "parcel";
+ if(name==="zomato")return "zomato";
+ if(name==="takeaway")return "takeaway";
+ if(channel==="zomato")return "zomato";
+ if(channel==="takeaway")return "takeaway";
  return "parcel";
 }
 window.twOrderType=twOrderType;
