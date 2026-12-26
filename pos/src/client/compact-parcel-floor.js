@@ -176,7 +176,7 @@ function displayNumbers(){
   var n=parcelSequence(o,day);
   var type=twOrderType(o),prefix=twPrefix(type);
   tokens.set(String(o.id),{order:o,number:n,type:type,
-   label:n?prefix+"-"+n:prefix+" parcel",day:day,
+   label:n?prefix+"-"+n:(type==="zomato"?"Zomato":type==="takeaway"?"Takeaway":"Parcel"),day:day,
    dayDate:o.parcelDay||dayFor(o.createdAt)||active?.date||""});
  });
  return tokens;
