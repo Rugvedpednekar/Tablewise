@@ -26,17 +26,27 @@ css.textContent=[
  "@media(max-width:760px){#content .fl-root:not(.fl-billing) .fl-parcels{grid-template-columns:repeat(auto-fill,110px)!important;gap:10px!important}#content .fl-root:not(.fl-billing) .fl-parcels>button[data-fl='parcel-open']{width:110px!important;min-width:110px!important;max-width:110px!important;height:68px!important;min-height:68px!important;max-height:68px!important;justify-content:center!important}}"
 ].join("");
 document.head.appendChild(css);
+function twOrderType(order){
+ var sec=(data.sections?.[selected]||[]).find(function(x){return x&&x.id===order?.sectionId;});
+ var name=String(sec?.name||"").toLowerCase().replace(/[^a-z0-9]+/g,"");
+ var channel=String(order?.channel||order?.source||"").toLowerCase().replace(/[^a-z0-9]+/g,"");
+ if(channel==="zomato"||name==="zomato")return "zomato";
+ if(channel==="takeaway"||name==="takeaway")return "takeaway";
+ return "parcel";
+}
+window.twOrderType=twOrderType;
+function twPrefix(type){return type==="zomato"?"Z":type==="takeaway"?"T":"P";}
 function isTakeaway(order){
  if(!order||order.restaurantId!==selected)return false;
  var sec=(data.sections[selected]||[]).find(function(x){return String(x.id)===String(order.sectionId);});
- if(sec&&(/^(takeaway|takeout|parcel)$/i.test(String(sec.kind||""))||/parcel|takeaway/i.test(String(sec.name||""))))return true;
+ if(sec&&(/^(takeaway|takeout|parcel|zomato)$/i.test(String(sec.kind||""))||/parcel|takeaway|zomato/i.test(String(sec.name||""))))return true;
  // Older orders may retain the Parcel label even if a section was renamed or deleted.
  return !order.tableId&&(/^(parcel|p-\d+)(\s|$)/i.test(String(order.label||""))||
   /^(parcel|takeaway)$/i.test(String(order.channel||order.type||"")));
 }
 function isParcelSection(sec){
- return !!sec&&(/^(takeaway|takeout|parcel)$/i.test(String(sec.kind||""))||
-  /parcel|takeaway/i.test(String(sec.name||"")));
+ return !!sec&&(/^(takeaway|takeout|parcel|zomato)$/i.test(String(sec.kind||""))||
+  /parcel|takeaway|zomato/i.test(String(sec.name||"")));
 }
 window.twIsParcelSection=isParcelSection;
 function dayFor(iso){
@@ -52,7 +62,7 @@ function keyFor(order){
 }
 function currentDay(){
  var day=data.openDays&&data.openDays[selected];
- return day||getOpenDay(true);
+ return day||getOpenDay(false)||{id:selected+"@"+dayFor(),date:dayFor()};
 }
 function parcelOrders(){
  return (data.orders||[]).filter(isTakeaway);
@@ -61,13 +71,15 @@ function parcelSequence(order,dayId){
  var value=Number(order.parcelSeq);
  return Number.isSafeInteger(value)&&value>0&&String(order.parcelDayId||order.parcelDay)===String(dayId)?value:0;
 }
-function sequenceFor(dayId,existing){
+function sequenceFor(dayId,existing,type){
+ type=type||"parcel";
  var used=new Set();
  parcelOrders().forEach(function(order){
   // An empty, unused reservation does not consume the daily P-number.
   // Completed, occupied and explicitly cancelled parcels keep their numbers.
   if(order.status==="open"&&!hasSavedParcelItems(order))return;
   if(order.status==="void"&&/^(Empty parcel abandoned|Empty table closed)$/i.test(String(order.voidReason||"")))return;
+  if(twOrderType(order)!==type)return;
   var value=parcelSequence(order,dayId);
   if(value)used.add(value);
  });
@@ -75,7 +87,12 @@ function sequenceFor(dayId,existing){
   if(String(b.parcelDayId||b.businessDayId||b.day)!==String(dayId))return;
   // Older invoices may have used P-n as bill.number; treat those as historical
  // parcel references only, never as the normal invoice sequence.
- var n=Number(b.parcelSeq)||Number(String(b.parcelNumber||b.number||"").match(/^P-(\d+)$/i)?.[1]);
+ if(String(b.orderType||b.channel||"").toLowerCase()==="zomato"&&type!=="zomato")return;
+ if(String(b.orderType||b.channel||"").toLowerCase()==="takeaway"&&type!=="takeaway")return;
+ var token=String(b.parcelNumber||b.orderNumber||b.number||"");
+ var prefix=twPrefix(type);
+ if(token&&!token.startsWith(prefix+"-")&&String(b.orderType||b.channel||"").toLowerCase()!==type)return;
+ var n=Number(b.parcelSeq)||Number(token.match(/^[PTZ]-(\d+)$/i)?.[1]);
   if(Number.isSafeInteger(n)&&n>0)used.add(n);
  });
  if(existing)used.delete(existing);
@@ -98,11 +115,12 @@ function ensureNumbers(opts){
   var oldDate=dayFor(o.createdAt);
   // An explicitly reserved parcel uses its business-day key even when day-end
   // crossed midnight or the active business date differs from the wall clock.
-  var dayId=o.parcelDayId||(oldDate&&activeDay.date!==oldDate?oldDate:activeDay.id);
-  o.parcelSeq=sequenceFor(dayId);
+  var dayId=o.parcelDayId||o.businessDayId||(oldDate&&activeDay.date!==oldDate?oldDate:activeDay.id);
+  o.parcelSeq=sequenceFor(dayId,undefined,twOrderType(o));
   o.parcelDayId=dayId;
   o.parcelDay=dayId===activeDay.id?activeDay.date:oldDate||activeDay.date;
-  if(!/^zomato\b/i.test(String(o.label||"")))o.label="P-"+o.parcelSeq;
+  o.label=twPrefix(twOrderType(o))+"-"+o.parcelSeq;
+  o.orderType=twOrderType(o);
   changed=true;
  });
  return changed;
@@ -156,8 +174,9 @@ function displayNumbers(){
  readPending().forEach(function(o){
   var day=o.parcelDayId||keyFor(o)||"unknown";
   var n=parcelSequence(o,day);
-  tokens.set(String(o.id),{order:o,number:n,
-   label:n?"P-"+n:"Parcel",day:day,
+  var type=twOrderType(o),prefix=twPrefix(type);
+  tokens.set(String(o.id),{order:o,number:n,type:type,
+   label:n?prefix+"-"+n:prefix+" parcel",day:day,
    dayDate:o.parcelDay||dayFor(o.createdAt)||active?.date||""});
  });
  return tokens;
@@ -294,7 +313,7 @@ function openPendingParcel(orderId){
  return true;
 }
 function nextOrderCandidate(number){
- var all=Array.from(displayNumbers().values()).filter(function(x){return x.number===number});
+ var all=Array.from(displayNumbers().values()).filter(function(x){return x.number===number&&x.type==="parcel"});
  if(!all.length)return null;
  var active=data.openDays&&data.openDays[selected];
  return all.sort(function(a,b){
@@ -436,16 +455,17 @@ window.twParcelOrderNumber=function(order,day){
  // Show a provisional number while empty, without reserving/consuming it.
  // It becomes permanent when the first item is saved.
  if(order.status==="open"&&!hasSavedParcelItems(order)){
-  return "P-"+sequenceFor(order.parcelDayId||day?.id||currentDay().id);
+  var type=twOrderType(order);
+  return twPrefix(type)+"-"+sequenceFor(order.parcelDayId||day?.id||currentDay().id,undefined,type);
  }
  ensureNumbers();
  var seq=Number(order.parcelSeq);
  if(!seq){
   var dayId=order.parcelDayId||day?.id||currentDay().id;
-  seq=sequenceFor(dayId);order.parcelSeq=seq;order.parcelDayId=dayId;
+  seq=sequenceFor(dayId,undefined,twOrderType(order));order.parcelSeq=seq;order.parcelDayId=dayId;
   order.parcelDay=day?.date||dayFor(order.createdAt);
  }
- return "P-"+seq;
+ return twPrefix(twOrderType(order))+"-"+seq;
 };
 var baseSave=saveTheData;
 saveTheData=function(before){
