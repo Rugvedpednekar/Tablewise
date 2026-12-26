@@ -639,7 +639,10 @@ function printAndComplete(){
  if(!kb.checkout&&(!cloudReady||cloudConflict||(cloudOffline?!twOwnOfflineProfile():cloudPending||cloudInFlight))){
   showToast("Sync this order before printing.");return;
  }
- if(selSection()?.kind==="dine-in"&&!tableId){showToast("Select a table to print.");return;}
+ if(selSection()?.kind==="dine-in"){
+  var configured=(data.tables[selected]||[]).find(function(t){return t.id===tableId&&t.sectionId===sectionId&&t.active!==false;});
+  if(!configured){showToast("Select a configured table in this AC or Non AC section.");return;}
+ }
  if(kb.gstin&&!/^[A-Z0-9]{15}$/.test(kb.gstin)){showToast("Customer GSTIN must have 15 letters/digits.");return;}
  if((cashierOnly()||cloudOffline)&&Number(kb.discount)){showToast("A manager must be online to apply a discount.");return;}
  if(kb.discount.trim()){
