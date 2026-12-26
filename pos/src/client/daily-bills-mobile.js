@@ -109,7 +109,10 @@
   var pending=typeof twReceiptPending==="function"&&twReceiptPending(b);
   var paper='<div class="tw-mobile-receipt-paper"><h2>'+e(title)+'</h2>'+
    '<p>'+e(cfg.address||"")+'</p><p>Bill '+e(b.number)+' · '+e(b.businessDate||b.day)+
-   '<br>'+e(b.sectionName||b.type||"")+'</p><hr>'+lines+'<hr>'+
+   '<br>'+e(b.sectionName||b.type||"")+
+   (b.parcelNumber?'<br>Order '+e(b.parcelNumber):"")+
+   (b.zomatoOrderId?'<br>Zomato Order ID: '+e(b.zomatoOrderId):"")+
+   '</p><hr>'+lines+'<hr>'+
    '<div class="tw-mobile-receipt-line"><span>Subtotal</span><strong>'+money(b.subtotal===undefined?b.total:b.subtotal)+'</strong></div>'+
    '<div class="tw-mobile-receipt-line"><span>Discount</span><strong>'+money(b.discount||0)+'</strong></div>'+
    '<div class="tw-mobile-receipt-line"><span>GST</span><strong>'+money((b.cgst||0)+(b.sgst||0))+'</strong></div>'+
