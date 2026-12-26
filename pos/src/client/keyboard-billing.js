@@ -350,6 +350,7 @@ try{
   var openedDay=getOpenDay(true);
   order.businessDayId=openedDay.id;order.businessDate=openedDay.date;
  }
+ if(cart.length)delete order.draft;
  if(!saveTheData(prev)){activeOrderId=old;return false;}
  kb.context=selected+"|"+sectionId+"|"+tableId+"|"+activeOrderId;
  return true;
@@ -1013,7 +1014,7 @@ window.twReserveParcelOrder=function(){
   // persist or consume that number until an item is saved.
   if(typeof window.twParcelOrderNumber==="function"&&Array.isArray(open.cart)&&open.cart.length){
    var old=JSON.stringify(data);
-   window.twParcelOrderNumber(open,getOpenDay(true));
+   window.twParcelOrderNumber(open,getOpenDay(false));
    if(!saveTheData(old)){showToast("Could not save parcel number.");return false;}
   }
   kb.context="";draw();
@@ -1023,11 +1024,11 @@ window.twReserveParcelOrder=function(){
  var previous=JSON.stringify(data),previousId=activeOrderId;
  try{
   var now=new Date().toISOString();
-  var day=getOpenDay(true);
+  // Keep the empty editor as an unnumbered draft; no business day is opened
+  // and no P/T/Z running number is consumed until the first saved item.
   var order={id:cloudOffline?"o-"+crypto.randomUUID():"o"+data.seq++,
-   restaurantId:selected,sectionId:sectionId,tableId:"",status:"open",
-   label:"Parcel",parcelDayId:day.id,parcelDay:day.date,
-   createdAt:now,updatedAt:now,cart:[]};
+   restaurantId:selected,sectionId:sectionId,tableId:"",status:"open",draft:true,
+   label:"Parcel",createdAt:now,updatedAt:now,cart:[]};
   data.orders.push(order);activeOrderId=order.id;
   // Save the empty draft for crash recovery but do not assign its P-number.
   // The first saved item commits and consumes the pending daily number.
