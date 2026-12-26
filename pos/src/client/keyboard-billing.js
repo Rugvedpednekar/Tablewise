@@ -637,6 +637,12 @@ function printAndComplete(){
  if(selSection()?.kind==="dine-in"&&!tableId){showToast("Select a table to print.");return;}
  if(kb.gstin&&!/^[A-Z0-9]{15}$/.test(kb.gstin)){showToast("Customer GSTIN must have 15 letters/digits.");return;}
  if((cashierOnly()||cloudOffline)&&Number(kb.discount)){showToast("A manager must be online to apply a discount.");return;}
+ if(kb.discount.trim()){
+  kb.discountReason=(document.getElementById("kb-discount-reason")?.value||kb.discountReason||"").trim();
+  if(kb.discountReason.length<3||kb.discountReason.length>200){
+   showToast("Enter a discount reason of 3–200 characters.");return;
+  }
+ }
  var mobile=mobileReceipt(),popup=mobile?null:window.open("","_blank","width=440,height=700");
  if(!mobile&&!popup){showToast("Printer popup blocked. Bill stays open.");return;}
  if(!kb.checkout){
@@ -769,6 +775,14 @@ if(kb.step==="preview"){
  }
  if(id==="kb-discount"){
   kb.discount=document.getElementById("kb-discount")?.value.trim()||"";
+  if(kb.discount){return document.getElementById("kb-discount-reason")?.focus();}
+  kb.discountReason="";
+  var result=previewCalculation();
+  if(result.error){showToast(result.error);return;}
+  refreshPreviewReceipt();return document.getElementById("kb-print")?.focus();
+ }
+ if(id==="kb-discount-reason"){
+  kb.discountReason=(document.getElementById("kb-discount-reason")?.value||"").trim();
   var result=previewCalculation();
   if(result.error){showToast(result.error);return;}
   refreshPreviewReceipt();return document.getElementById("kb-print")?.focus();
