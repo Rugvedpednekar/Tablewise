@@ -62,6 +62,7 @@ var body='<div id="twkb" class="fl-root fl-billing"><div class="kb-head">'+butto
 '" '+(viewing&&kb.step!=="qty"?'readonly':'')+'>'+
 '<div class="kb-item"><small>Selected Item</small><strong id="kb-live-name">'+e(item?.name||"—")+'</strong><small id="kb-live-price">'+(item?money(item.price):"Enter code to select")+'</small></div>'+
 '<label for="kb-price">Item Price (₹)'+(kb.step==="price"?" · Enter a price":"")+'</label><input id="kb-price" inputmode="decimal" autocomplete="off" value="'+(item&&item.price>0?(item.price/100).toFixed(2):"")+'"'+(kb.step==="price"?"":" readonly")+'>'+
+(kb.step==="qty"&&!cashierOnly()&&!cloudOffline?button('Override Item Price','override-price'):"")+
 '<label for="kb-qty">Quantity</label><input id="kb-qty" inputmode="numeric" maxlength="3" autocomplete="off" value="'+(item?.qty||1)+'"'+(kb.step==="qty"?'':' readonly')+'>'+
 '<label for="kb-comment">Kitchen instructions (optional)</label><input id="kb-comment" maxlength="250" autocomplete="off" value="'+e(item?.comment||"")+'"'+(kb.step==="qty"?'':' readonly')+'>'+
 '<div class="kb-editor-controls kb-actions">'+button('0 · Add new','add')+button(cart.length?'Esc / - · View':'Esc / - · Tables','view')+'</div>'+
@@ -711,6 +712,11 @@ if(name==="touch-search"){
 }
 if(name==="search-back")return closeSearchToTable();
 if(name==="touch-lookup")return lookup();
+if(name==="override-price"){
+ if(cashierOnly()||cloudOffline){showToast("Only an online manager or owner can override a fixed menu price.");return;}
+ if(!kb.item)return;
+ kb.step="price";paint();return;
+}
 if(name==="touch-price")return savePrice();
 if(name==="touch-save")return saveQty();
 if(name==="touch-cancel-table")return cancelTable();
