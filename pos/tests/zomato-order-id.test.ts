@@ -3,9 +3,11 @@ import {readFileSync} from "node:fs";
 
 const code=readFileSync(new URL("../src/client/zomato-shortcut.js",import.meta.url),"utf8");
 
-test("Zomato order ID is required before starting a parcel",()=>{
- expect(code).toContain('await uxPrompt("Enter Zomato Order ID (required)")');
+test("Zomato order ID is optional, at most 64 characters, and Takeaway has a separate action",()=>{
+ expect(code).toContain('await uxPrompt("Zomato Order ID (optional, up to 64 characters)","")');
  expect(code).toContain('if(entered===null)return;');
+ expect(code).toContain('orderId.length>64');
+ expect(code).toContain('id="tw-new-takeaway"');
  expect(code).toContain('orderId:orderId,');
  expect(code).toContain("This Zomato order ID is already used");
 });
@@ -29,6 +31,6 @@ test("New Zomato parcel keeps its supplied order ID when tagged",()=>{
  );
  api.setPending({orderId:"ZM-2026-123",restaurant:"r1",orderIds:new Set([]),expires:Date.now()+30000});
  api.markZomato();
- expect(orders[0]).toMatchObject({channel:"zomato",source:"Zomato",zomatoOrderId:"ZM-2026-123",label:"Zomato #ZM-2026-123"});
+ expect(orders[0]).toMatchObject({channel:"zomato",source:"Zomato",zomatoOrderId:"ZM-2026-123",label:"Zomato"});
  expect(messages.at(-1)).toContain("ZM-2026-123");
 });
