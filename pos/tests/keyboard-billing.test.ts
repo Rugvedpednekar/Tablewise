@@ -1074,3 +1074,33 @@ test("Legacy empty P-4 reservation is released when its first item is saved",()=
  expect(order.parcelSeq).toBeUndefined();
  expect(order.label).toBe("Parcel");
 });
+
+test("Saving KOT records immutable numbered batches with a business day and kitchen instructions",()=>{
+ const h=harness();
+ h.set("kb-code","615");h.key("Enter");h.set("kb-comment","Less sugar");h.key("Enter");
+ const order=h.data.orders[0];
+ expect(order.businessDayId).toBe("day1");
+ h.obj.action("kot",{});
+ expect(order.kots).toHaveLength(1);
+ expect(order.kots[0].batchNumber).toBe(1);
+ expect(order.kots[0].businessDayId).toBe("day1");
+ expect(order.kots[0].items).toMatchObject([{id:"m615",code:"615",name:"MINERAL WATER 500ML",qty:1,price:1500,instructions:"Less sugar"}]);
+ const saved=JSON.parse(JSON.stringify(order.kots[0]));
+ h.obj.action("kot",{});
+ expect(order.kots).toHaveLength(1);
+ h.set("kb-code","37");h.key("Enter");h.key("Enter");
+ h.obj.action("kot",{});
+ expect(order.kots).toHaveLength(2);
+ expect(order.kots[0]).toEqual(saved);
+ expect(order.kots[1].batchNumber).toBe(2);
+ expect(order.kots[1].items).toHaveLength(2);
+});
+test("Changing saved item quantity to zero removes only its active order line",()=>{
+ const h=harness();
+ h.set("kb-code","615");h.key("Enter");h.key("Enter");
+ h.key("Escape");h.key("Enter");
+ expect(h.obj.kb.step).toBe("qty");
+ h.set("kb-qty","0");h.key("Enter");
+ expect(h.cart()).toHaveLength(0);
+ expect(h.data.orders[0].cart).toHaveLength(0);
+});
