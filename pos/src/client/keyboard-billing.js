@@ -36,7 +36,7 @@ return '<button type="button" role="option" aria-selected="'+active+'" class="kb
 '<span class="kb-line-rate">'+money(v.price)+'</span>'+
 '<span class="kb-line-qty">'+v.qty+'</span>'+
 '<strong class="kb-line-amount">'+money(v.price*v.qty)+'</strong></button>';}).join("");
-var body='<div id="twkb" class="fl-root fl-billing"><div class="kb-head">'+button('← Tables','floor')+
+var body='<div id="twkb" class="fl-root fl-billing"><div class="kb-head">'+button('← Tables','floor')+button('Save KOT','kot')+
 '<div><small>'+e(selectedName())+' · '+e(section?.name||"")+'</small><h2>'+e(tableDisplayName(detail()))+'</h2></div><span class="kb-mode">'+
 (viewing?'VIEWING MODE — 0 TO ADD':'ADD ITEM — CODE OR NAME')+'</span><small id="kb-save-status" role="status">'+e(document.getElementById("cloudStatus")?.textContent||"")+'</small></div>'+
 '<div class="kb-shortcuts" aria-label="Keyboard shortcuts">'+(viewing?[
@@ -48,7 +48,7 @@ var body='<div id="twkb" class="fl-root fl-billing"><div class="kb-head">'+butto
 ]).map(function(shortcut){return '<span><kbd>'+shortcut[0]+'</kbd>'+shortcut[1]+'</span>';}).join("")+'</div>'+
 (viewing&&kb.step==="list"?
  '<div class="kb-touch-controls kb-touch-view" aria-label="Viewing Mode touch controls">'+
- '<div class="kb-touch-row kb-touch-main">'+button('0 · Add Item','add')+button('Save & Tables','floor')+button('5 · Print Bill','preview')+'</div>'+
+ '<div class="kb-touch-row kb-touch-main">'+button('0 · Add Item','add')+button('Save KOT','kot')+button('Save & Tables','floor')+button('5 · Print Bill','preview')+'</div>'+
  '<div class="kb-touch-row">'+button('1 · Cancel Table','touch-cancel-table')+button('3 · Shift Table','touch-shift')+'</div>'+
  '<div class="kb-touch-row kb-touch-nav">'+button('↑ Previous','touch-up')+button('↓ Next','touch-down')+
  button('Edit Selected','touch-edit')+button('Delete Item','touch-delete')+'</div></div>':'')+
@@ -63,7 +63,7 @@ var body='<div id="twkb" class="fl-root fl-billing"><div class="kb-head">'+butto
 '<div class="kb-item"><small>Selected Item</small><strong id="kb-live-name">'+e(item?.name||"—")+'</strong><small id="kb-live-price">'+(item?money(item.price):"Enter code to select")+'</small></div>'+
 '<label for="kb-price">Item Price (₹)'+(kb.step==="price"?" · Enter a price":"")+'</label><input id="kb-price" inputmode="decimal" autocomplete="off" value="'+(item&&item.price>0?(item.price/100).toFixed(2):"")+'"'+(kb.step==="price"?"":" readonly")+'>'+
 '<label for="kb-qty">Quantity</label><input id="kb-qty" inputmode="numeric" maxlength="3" autocomplete="off" value="'+(item?.qty||1)+'"'+(kb.step==="qty"?'':' readonly')+'>'+
-'<label for="kb-comment">Item comment (optional)</label><input id="kb-comment" maxlength="250" autocomplete="off" value="'+e(item?.comment||"")+'"'+(kb.step==="qty"?'':' readonly')+'>'+
+'<label for="kb-comment">Kitchen instructions (optional)</label><input id="kb-comment" maxlength="250" autocomplete="off" value="'+e(item?.comment||"")+'"'+(kb.step==="qty"?'':' readonly')+'>'+
 '<div class="kb-editor-controls kb-actions">'+button('0 · Add new','add')+button(cart.length?'Esc / - · View':'Esc / - · Tables','view')+'</div>'+
  '<div class="kb-editor-print-control">'+button('5 · Print Bill','preview')+'</div>'+
  '<div class="kb-touch-controls kb-touch-entry" aria-label="Item entry touch controls">'+
@@ -102,6 +102,8 @@ if(kb.step==="cancel"){
  '<h3 id="kb-confirm-title">Cancel '+e(tableName)+'?</h3>'+
  '<p id="kb-confirm-copy">This will remove <strong>all '+cart.length+' item line'+(cart.length===1?"":"s")+
  '</strong> from the current order and release the table. This action cannot be undone.</p>'+
+ '<label for="kb-cancel-reason">Cancellation reason (required, 3–200 characters)</label>'+
+ '<input id="kb-cancel-reason" maxlength="200" placeholder="Why is the order being cancelled?">'+
  '<div class="kb-confirm-detail"><span>Table</span><strong>'+e(tableName)+'</strong><span>Order value</span><strong>'+money(total()?.grand||0)+'</strong></div>'+
  '<div class="kb-confirm-actions">'+button('Keep Table · Esc','cancel-back')+
  '<button type="button" class="kb-danger-button" id="kb-cancel-confirm" data-kba="cancel-confirm">Cancel Entire Table · Enter</button></div>'+
@@ -133,6 +135,8 @@ if(kb.step==="preview"){
  '</span><input id="kb-discount" type="text" inputmode="decimal" autocomplete="off" value="'+e(kb.discount)+'" placeholder="0"'+discountLocked+'></div>'+
  '<div class="kb-touch-controls kb-touch-preview">'+button('Switch ₹ / %','touch-discount-kind')+
  button('Next · Print','touch-discount-next')+'</div>'+
+ '<label for="kb-discount-reason">Discount reason (required if discount applies)</label>'+
+ '<input id="kb-discount-reason" maxlength="200" value="'+e(kb.discountReason)+'" placeholder="Reason (3–200 characters)"'+discountLocked+'>'+
  '<div class="kb-preview-footer"><div>'+button('F10 · Customer GST','gst')+
  (kb.gstin?' <small>'+e(kb.gstin)+'</small>':'')+'</div>'+
  '<div class="kb-actions">'+button('Back · Esc','cancel')+
