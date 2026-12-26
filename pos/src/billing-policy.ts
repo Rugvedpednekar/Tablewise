@@ -98,6 +98,6 @@ export function validateBillAgainstOrder(state:any,bill:any,order:any):boolean{
    if(saved.name!=null&&actual.name!==saved.name)return false;
    if(saved.code!=null&&actual.code!==saved.code)return false;
   }
-  return calculation.grand>0;
+  return calculation.grand>=0;
  }catch{return false;}
 }
