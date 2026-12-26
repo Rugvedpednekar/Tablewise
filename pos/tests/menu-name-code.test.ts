@@ -44,7 +44,8 @@ test("Backend backfills shared snapshots and recalculates on every save includin
  expect(server).toContain('import {normalizeMenuNameCodes} from "./menu-name-code";');
  expect(server).toContain("const nameCodesAdded=normalizeMenuNameCodes(state)");
  expect(server).toContain("const extraTableAdded=ensureExtraTable200(state)");
- expect(server).toContain("if (!due.length&&!renamed&&!nameCodesAdded&&!extraTableAdded) return;");
+ expect(server).toContain("const pvtTablesAdded=ensurePvtTableLayout(state)");
+ expect(server).toContain("if (!due.length&&!renamed&&!nameCodesAdded&&!extraTableAdded&&!pvtTablesAdded) return;");
  expect(server).toContain("normalizeMenuNameCodes(state);");
 });
 test("Name Code is an internal menu table column, never added to Excel/export code",()=>{
