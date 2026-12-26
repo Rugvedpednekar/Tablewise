@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import {catalogPrice,validateBillAgainstOrder} from "./billing-policy";
 
 export type StaffRole = "owner" | "manager" | "cashier";
 export type StaffIdentity = { username: string; role: StaffRole };
@@ -23,38 +24,46 @@ function validOrderCart(state: Row, order: Row, previous?: Row) {
     const item = menu.get(line.id);
     const retainsQuotedPrice = previous?.sectionId === order.sectionId &&
       rows(previous.cart).some(old => old.id === line.id && old.price === line.price);
-    const catalogPrice = item?.sectionPrices?.[order.sectionId];
-    const manuallyPricedZero = catalogPrice === 0 && line.manualPrice === true && line.price <= 900000000000;
+    const currentPrice=catalogPrice(state,order.restaurantId,order.sectionId,item);
+    const manuallyPricedZero=currentPrice===0&&line.manualPrice===true&&line.price<=900000000000;
+    const formerLine=rows(previous?.cart).find(old=>old.id===line.id&&old.price===line.price);
+    if(formerLine&&(formerLine.name!==line.name||formerLine.code!==line.code))return false;
+    if(!formerLine&&item&&((line.name!=null&&line.name!==item.name)||(line.code!=null&&line.code!==item.code)))return false;
     return retainsQuotedPrice || (item && item.active !== false && item.available !== false &&
-      (catalogPrice === line.price || manuallyPricedZero));
+      (currentPrice === line.price || manuallyPricedZero));
   });
 }
 
-function validCashierBill(state: Row, bill: Row, order: Row | undefined) {
-  if (!order || !Array.isArray(bill.items) || !bill.items.length || bill.items.length !== rows(order.cart).length) return false;
-  const config = state.branchSettings?.[bill.restaurantId] || {};
-  const table = rows(state.tables?.[bill.restaurantId]).find(t => t.id === order.tableId);
-  const noGst = !!table && (table.noGst === true || /^(?:table\s*|t\s*)?200$/i.test(String(table.name || "").trim()));
-  const halfRate = noGst ? 0 : Number(config.gstRateBP || 0) / 2;
-  if (!Number.isInteger(halfRate) || halfRate < 0 || halfRate > 2500) return false;
-  let subtotal = 0, tax = 0;
-  for (let i = 0; i < bill.items.length; i++) {
-    const line = bill.items[i], saved = order.cart[i];
-    if (!line || !saved || line.id !== saved.id || line.price !== saved.price || line.qty !== saved.qty ||
-        !positiveInteger(line.qty) || line.qty > 999 || !positiveInteger(line.price)) return false;
-    const amount = line.price * line.qty;
-    if (!Number.isSafeInteger(amount) || amount > 900000000000) return false;
-    const gst = Math.floor((amount * halfRate + 5000) / 10000);
-    if (line.discount !== 0 || line.gross !== amount || line.taxable !== amount ||
-        line.cgst !== gst || line.sgst !== gst || line.total !== amount + 2 * gst) return false;
-    subtotal += amount;
-    tax += gst;
+function validCashierBill(state: Row,bill: Row,order: Row|undefined){
+ return !!order&&validateBillAgainstOrder(state,bill,order);
+}
+function validKotAppend(state:Row,prior:Row|undefined,next:Row,cashier:boolean):boolean{
+ const oldK=rows(prior?.kots),added=rows(next.kots);
+ if(oldK.length>added.length||oldK.some((x,i)=>!isDeepStrictEqual(x,added[i])))return false;
+ if(prior?.businessDayId&&next.businessDayId!==prior.businessDayId)return false;
+ if(prior?.businessDate&&next.businessDate!==prior.businessDate)return false;
+ if(added.length===oldK.length)return true;
+ if(added.length!==oldK.length+1||!rows(next.cart).length)return false;
+ const kot=added[oldK.length];
+ if(kot.batchNumber!==added.length||typeof kot.createdAt!=="string"||
+    !Number.isFinite(Date.parse(kot.createdAt))||kot.businessDayId!==next.businessDayId||
+    kot.businessDate!==next.businessDate||!kot.businessDayId||
+    !Array.isArray(kot.items)||kot.items.length!==next.cart.length)return false;
+ const menu=byId(state.menus?.[next.restaurantId]);
+ for(let i=0;i<kot.items.length;i++){
+  const item=kot.items[i],line=next.cart[i];
+  if(!line||!item||item.id!==line.id||item.code!==String(line.code||"")||
+     item.name!==String(line.name||"")||item.price!==line.price||item.qty!==line.qty||
+     !positiveInteger(item.qty)||item.qty>999||!positiveInteger(item.price)||
+     typeof item.instructions!=="string"||item.instructions.length>250||
+     item.instructions!==String(line.comment||""))return false;
+  if(cashier){
+   const configured=catalogPrice(state,next.restaurantId,next.sectionId,menu.get(line.id));
+   const historicallyQuoted=oldK.some(k=>rows(k.items).some(previous=>previous.id===line.id&&previous.price===line.price));
+   if(line.manualPrice===true||(!historicallyQuoted&&configured!==line.price))return false;
   }
-  const gross = subtotal + 2 * tax;
-  const total = config.roundRupee ? Math.floor((gross + 50) / 100) * 100 : gross;
-  return total > 0 && subtotal <= 900000000000 && bill.subtotal === subtotal &&
-    bill.taxable === subtotal && bill.cgst === tax && bill.sgst === tax && bill.total === total &&
-    bill.roundOff === total - gross;
+ }
+ return true;
 }
 
 export function stateForStaff(state: Row, role: StaffRole) {
