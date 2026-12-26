@@ -1104,3 +1104,24 @@ test("Changing saved item quantity to zero removes only its active order line",(
  expect(h.cart()).toHaveLength(0);
  expect(h.data.orders[0].cart).toHaveLength(0);
 });
+
+test("Manager can override a fixed menu price explicitly without interrupting normal quantity focus",()=>{
+ const h=harness();
+ h.set("kb-code","615");h.key("Enter");
+ expect(h.obj.kb.step).toBe("qty");
+ expect(h.active()).toBe("kb-qty");
+ h.obj.action("override-price",{});
+ expect(h.obj.kb.step).toBe("price");
+ expect(h.active()).toBe("kb-price");
+ h.set("kb-price","20.50");h.key("Enter");
+ expect(h.obj.kb.step).toBe("qty");
+ h.key("Enter");
+ expect(h.cart()[0]).toMatchObject({price:2050,manualPrice:true,qty:1});
+ h.obj.action("kot",{});
+ expect(h.data.orders[0].kots[0].items[0].price).toBe(2050);
+ const cashier=harness(true,{cashier:true});
+ cashier.set("kb-code","615");cashier.key("Enter");
+ cashier.obj.action("override-price",{});
+ expect(cashier.obj.kb.step).toBe("qty");
+ expect(cashier.toasts.at(-1)).toContain("manager");
+});
