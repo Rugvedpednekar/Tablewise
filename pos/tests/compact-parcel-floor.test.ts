@@ -458,3 +458,27 @@ test("Z then Enter opens the Zomato action and does not create a regular parcel"
  expect(h.logs.clicks).toEqual(["zomato"]);
  expect(h.input.value).toBe("");
 });
+
+test("P-1 T-1 and Z-1 are independent per outlet business day, while unused drafts consume none",()=>{
+ const h=harness();
+ h.data.sections.r1.push({id:"takeaway",name:"Takeaway",kind:"takeaway"},{id:"zomato",name:"Zomato",kind:"takeaway"});
+ h.add("p1","2026-11-28T09:00:00Z");
+ h.data.orders.push(
+  {id:"t1",restaurantId:"r1",sectionId:"takeaway",channel:"takeaway",status:"open",createdAt:"2026-11-28T09:30:00Z",cart:[{id:"m",code:"1",name:"Item",qty:1,price:100}]},
+  {id:"z1",restaurantId:"r1",sectionId:"zomato",channel:"zomato",status:"open",createdAt:"2026-11-28T10:00:00Z",cart:[{id:"m",code:"1",name:"Item",qty:1,price:100}]},
+  {id:"unused-t",restaurantId:"r1",sectionId:"takeaway",channel:"takeaway",status:"open",cart:[]}
+ );
+ expect(h.api.ensureNumbers()).toBe(true);
+ expect(h.window.twParcelOrderNumber(h.data.orders[0],h.data.openDays.r1)).toBe("P-1");
+ expect(h.window.twParcelOrderNumber(h.data.orders[1],h.data.openDays.r1)).toBe("T-1");
+ expect(h.window.twParcelOrderNumber(h.data.orders[2],h.data.openDays.r1)).toBe("Z-1");
+ expect(h.data.orders[3].parcelSeq).toBeUndefined();
+ expect(h.api.sequenceFor("r1d1",undefined,"parcel")).toBe(2);
+ expect(h.api.sequenceFor("r1d1",undefined,"takeaway")).toBe(2);
+ expect(h.api.sequenceFor("r1d1",undefined,"zomato")).toBe(2);
+ h.data.openDays.r1={id:"r1d2",date:"2026-11-29"};
+ h.data.orders.push({id:"z-next-day",restaurantId:"r1",sectionId:"zomato",channel:"zomato",status:"open",
+  createdAt:"2026-11-29T11:00:00Z",cart:[{id:"m",code:"1",name:"Item",qty:1,price:100}]});
+ expect(h.api.ensureNumbers()).toBe(true);
+ expect(h.data.orders.at(-1).parcelSeq).toBe(1);
+});
