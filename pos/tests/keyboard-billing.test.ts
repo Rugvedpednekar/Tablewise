@@ -368,7 +368,7 @@ test("1 opens a styled confirmation, Esc keeps the table, and Enter cancels",()=
  expect(h.obj.screen()).toContain('role="alertdialog"');
  expect(h.obj.screen()).toContain('Cancel Table 21?');
  expect(h.obj.screen()).toContain('Cancel Entire Table · Enter');
- expect(h.active()).toBe("kb-cancel-confirm");
+ expect(h.active()).toBe("kb-cancel-reason");
  expect(h.confirmCalls()).toBe(0);
  expect(h.data.orders[0].status).toBe("open");
  h.shortcut("Escape");
@@ -378,6 +378,7 @@ test("1 opens a styled confirmation, Esc keeps the table, and Enter cancels",()=
  expect(h.data.orders[0].status).toBe("open");
  h.shortcut("1");
  expect(h.obj.kb.step).toBe("cancel");
+ h.set("kb-cancel-reason","Customer cancelled their order");
  h.shortcut("Enter");
  expect(h.confirmCalls()).toBe(0);
  expect(h.data.orders[0].status).toBe("void");
@@ -537,7 +538,7 @@ test("Numeric table names display as Table 21 in the in-app confirmation",()=>{
 test("Cancel clears active cart before invoking legacy flBack to prevent reopening the order",()=>{
  const h=harness();
  h.set("kb-code","615");h.key("Enter");h.key("Enter");
- h.key("Escape");h.shortcut("1");h.shortcut("Enter");
+ h.key("Escape");h.shortcut("1");h.set("kb-cancel-reason","Order cancelled by manager");h.shortcut("Enter");
  expect(h.backSnapshots).toEqual([{cartLength:0,tableId:"",activeOrderId:""}]);
  expect(h.data.orders.filter((o:any)=>o.tableId==="t1"&&o.status==="open")).toHaveLength(0);
  expect(h.currentTable()).toBe("");
@@ -550,7 +551,7 @@ test("Cancel releases all duplicate open records at the same table but not a dif
   {id:"legacy-open",restaurantId:"r1",tableId:"t1",sectionId:"s1",status:"open",cart:[{code:"615",qty:1}]},
   {id:"other-table",restaurantId:"r1",tableId:"t2",sectionId:"s1",status:"open",cart:[{code:"37",qty:1}]}
  );
- h.key("Escape");h.shortcut("1");h.shortcut("Enter");
+ h.key("Escape");h.shortcut("1");h.set("kb-cancel-reason","Order cancelled by manager");h.shortcut("Enter");
  expect(h.data.orders.filter((o:any)=>o.tableId==="t1"&&o.status==="open")).toHaveLength(0);
  expect(h.data.orders.filter((o:any)=>o.tableId==="t1").every((o:any)=>o.status==="void")).toBe(true);
  expect(h.data.orders.find((o:any)=>o.id==="other-table").status).toBe("open");
@@ -939,9 +940,10 @@ test("Opening an unused parcel previews P-1 without consuming its number",()=>{
  expect(h.window.twReserveParcelOrder()).toBe(true);
  expect(h.data.orders).toHaveLength(1);
  expect(h.data.orders[0]).toMatchObject({
-  status:"open",sectionId:"parcel",tableId:"",parcelDayId:"day1",label:"Parcel",cart:[]
+  status:"open",sectionId:"parcel",tableId:"",draft:true,label:"Parcel",cart:[]
  });
  expect(h.data.orders[0].parcelSeq).toBeUndefined();
+ expect(h.data.orders[0].parcelDayId).toBeUndefined();
  expect(h.obj.screen()).toContain("P-1");
  expect(h.data.bills).toHaveLength(0);
  expect(h.obj.getActiveOrder()).toBe(h.data.orders[0].id);
