@@ -72,6 +72,13 @@ export function validateBillAgainstOrder(state:any,bill:any,order:any):boolean{
   const config=state.branchSettings?.[bill.restaurantId]||{};
   const table=Array.isArray(state.tables?.[bill.restaurantId])?
    state.tables[bill.restaurantId].find((t:any)=>t.id===order.tableId):undefined;
+  const sections=Array.isArray(state.sections?.[bill.restaurantId])?state.sections[bill.restaurantId]:[];
+  const matchedSection=sections.find((section:any)=>section.id===order.sectionId);
+  if(matchedSection?.kind==="dine-in"&&(!table||table.sectionId!==order.sectionId||table.active===false))return false;
+  if(String(order.channel||"").toLowerCase()==="zomato"){
+   const externalId=String(order.zomatoOrderId||"");
+   if(externalId.length>64||String(bill.zomatoOrderId||"")!==externalId)return false;
+  }
   const noGst=!!table&&(table.noGst===true||normalizedSection(table.name)==="200"||
    normalizedSection(table.name)==="table200"||normalizedSection(table.name)==="t200");
   const calculation=calculateExactBill(order.cart,{discountPaise:bill.discount,
