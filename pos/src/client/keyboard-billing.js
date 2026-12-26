@@ -156,7 +156,7 @@ function previewCalculation(){
  try{
   discountKind=kb.discount.trim()?kb.discountType:"none";
   discountValue=kb.discount.trim()?kb.discount:"";
-  discountReason=kb.discount.trim()?"Bill discount":"";
+  discountReason=kb.discount.trim()?kb.discountReason.trim():"";
   return {value:calculatePreview()};
  }catch(ex){return {error:ex.message||"Could not calculate this bill"};}
  finally{discountKind=prior[0];discountValue=prior[1];discountReason=prior[2];}
@@ -237,7 +237,7 @@ function refocus(){
   if(row&&typeof row.focus==="function"){row.focus({preventScroll:true});return;}
  }
 if(kb.step==="cancel"||kb.step==="shift-confirm"){
- var confirm=document.getElementById(kb.step==="cancel"?"kb-cancel-confirm":"kb-shift-confirm");
+ var confirm=document.getElementById(kb.step==="cancel"?"kb-cancel-reason":"kb-shift-confirm");
  if(confirm&&typeof confirm.focus==="function"){confirm.focus({preventScroll:true});return;}
 }
 if(kb.step==="shift"){
@@ -403,8 +403,17 @@ function savePrice(){
 function saveQty(){
 if(kb.step!=="qty"||!kb.item)return;
 if(!Number.isSafeInteger(kb.item.price)||kb.item.price<=0){showToast("Enter a valid item price first.");return;}
-var v=qty(document.getElementById("kb-qty")?.value);
-if(!v){showToast("Enter quantity from 1 to 999.");return;}
+var enteredQty=Number(document.getElementById("kb-qty")?.value);
+var v=qty(enteredQty);
+if(enteredQty===0&&kb.edit>=0){
+ var oldLines=JSON.parse(JSON.stringify(cart)),wasViewing=kb.mode==="view";
+ cart.splice(kb.edit,1);
+ if(!preserve()){cart=oldLines;return;}
+ kb.item=null;kb.edit=-1;kb.step=wasViewing?"list":"code";
+ kb.mode=wasViewing?"view":"add";kb.selected=Math.max(0,Math.min(kb.selected,cart.length-1));
+ paint();return;
+}
+if(!v){showToast("Enter quantity from 1 to 999 (or 0 to remove an existing line).");return;}
 var comment=(document.getElementById("kb-comment")?.value||"").trim().slice(0,250);
 var old=JSON.parse(JSON.stringify(cart)),view=kb.mode==="view";
 if(kb.edit>=0&&cart[kb.edit]){cart[kb.edit].qty=v;cart[kb.edit].comment=comment;cart[kb.edit].price=kb.item.price;cart[kb.edit].manualPrice=!!kb.item.manualPrice;}
@@ -545,6 +554,8 @@ function cancelTable(){
 function confirmCancelTable(){
  if(cashierOnly()||cloudOffline)return;
  if(kb.step!=="cancel")return;
+ var reason=String(document.getElementById("kb-cancel-reason")?.value||"").trim();
+ if(reason.length<3||reason.length>200){showToast("Enter a cancellation reason of 3–200 characters.");return;}
  var table=(data.tables[selected]||[]).find(function(t){return t.id===tableId;});
  var name=tableDisplayName(table?.name);
  var before=JSON.stringify(data),cancelledAt=new Date().toISOString();
@@ -556,10 +567,10 @@ function confirmCancelTable(){
  // records, so the floor cannot show it occupied after a successful cancellation.
  cancelledOrders.forEach(function(order){
   order.status="void";order.voidAt=cancelledAt;
-  order.voidReason="Cancelled from viewing mode";
+  order.voidReason=reason;
  });
  data.audit.push({action:"table_order_cancelled",restaurantId:selected,tableId:tableId,
-  orderId:activeOrderId||cancelledOrders[0]?.id||"",at:cancelledAt});
+  orderId:activeOrderId||cancelledOrders[0]?.id||"",reason:reason,at:cancelledAt});
  if(!saveTheData(before)){showToast("Cancellation was not saved.");return;}
  // Clear the active table/cart BEFORE calling flBack. The legacy handler can
  // otherwise re-save the still-present cart as a fresh OPEN order and reoccupy it.
@@ -635,7 +646,7 @@ function printAndComplete(){
    var order=(data.orders||[]).find(function(o){return o.id===activeOrderId&&o.status==="open";});
    if(!order)throw Error("Reopen the saved order before printing.");
    discountKind=kb.discount.trim()?kb.discountType:"none";
-   discountValue=kb.discount.trim()?kb.discount:"";discountReason=kb.discount.trim()?"Bill discount":"";
+   discountValue=kb.discount.trim()?kb.discount:"";discountReason=kb.discount.trim()?kb.discountReason.trim():"";
    var calc=calculatePreview();if(calc.grand<=0)throw Error("Bill total must be above zero.");
    var bill=invoice(calc);bill.checkoutOrderId=order.id;
    order.status="billed";data.bills.push(bill);
@@ -705,6 +716,7 @@ if(name==="touch-discount-kind"){
 }
 if(name==="touch-discount-next")return touchKey("Enter","kb-discount");
 if(name==="touch-instruction-next")return touchKey("Enter","kb-instruction");
+if(name==="kot")return saveKOT();
 if(name==="add")return enterAdd();
 if(name==="view")return enterView();
 if(name==="floor")return returnToTables();
