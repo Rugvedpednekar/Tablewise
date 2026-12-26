@@ -100,6 +100,13 @@ export function ensurePvtTableLayout(state: any): boolean {
       current.active = true;
       changed = true;
      }
+     // Show plain numbers (1, 2 ... 35), not legacy T1/T21 labels.
+     // Occupied tables keep their existing identity and name until cleared.
+     if (current.sectionId === target.id && current.name !== label &&
+         !occupied.has(String(current.id))) {
+      current.name = label;
+      changed = true;
+     }
      continue;
     }
     const tableId = id + "-floor-" + label;
