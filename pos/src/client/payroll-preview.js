@@ -214,7 +214,7 @@ if(typeof cloudLoad==="function"){
 
 function tpSave(){
  try{localStorage.setItem(TP_KEY,JSON.stringify(tpData));return true;}
- catch(err){uxAlert("Payroll demo could not save on this device. Free browser storage or use a smaller photo.");return false;}
+ catch(err){uxAlert("Payroll could not save on this device. Free browser storage or use a smaller photo.");return false;}
 }
 function tpGetPeriod(month){
  var m=month||tpPeriod;
@@ -424,7 +424,7 @@ function tpToolbar(title,text,right){return'<div class="tp-header-row"><div><h2>
 function tpTable(columns,rows){return'<div class="tp-table-wrap"><table class="tp-table"><thead><tr>'+columns.map(function(x){return'<th>'+x+'</th>';}).join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>';}
 function tpBadge(label,positive){return'<span class="tp-badge '+(positive?"tp-badge-positive":"tp-badge-muted")+'">'+tpEscape(label)+'</span>';}
 function tpTop(){
- var out='<div class="tp-app"><div class="tp-hero"><div><span class="tp-eyebrow">TABLEWISE / PEOPLE OPERATIONS</span><h1>Restaurant Payroll</h1><p>Monthly payroll, paid leave credits, advances and payment sheets.</p><span class="tp-demo-pill">● DEMO DATA · SAVED ON THIS DEVICE ONLY</span></div><div class="tp-month-box"><label for="tp-month">Payroll month</label><input id="tp-month" type="month" value="'+tpEscape(tpPeriod)+'"><small>Leave policy: 1 day per '+tpData.settings.leaveEarnEveryDays+' days worked</small></div></div>';
+ var out='<div class="tp-app"><div class="tp-hero"><div><span class="tp-eyebrow">TABLEWISE / PEOPLE OPERATIONS</span><h1>Restaurant Payroll</h1><p>Monthly payroll, paid leave credits, advances and payment sheets.</p><span class="tp-demo-pill">SAVED ON THIS DEVICE ONLY · NOT CLOUD-SYNCED</span></div><div class="tp-month-box"><label for="tp-month">Payroll month</label><input id="tp-month" type="month" value="'+tpEscape(tpPeriod)+'"><small>Leave policy: 1 day per '+tpData.settings.leaveEarnEveryDays+' days worked</small></div></div>';
  out+='<nav class="tp-nav" aria-label="Payroll sections">'+TP_SECTIONS.map(function(sec){return'<button type="button" data-tp-section="'+sec+'" class="'+(tpTab===sec?"tp-active":"")+'">'+TP_TITLES[sec]+'</button>';}).join("")+'</nav>';
  return out;
 }
@@ -492,12 +492,12 @@ function tpEmployeeForm(emp){
  (emp?'<div class="tp-field"><label>Current outlet</label><strong>'+tpEscape(values.restaurant)+'</strong><input type="hidden" name="restaurant" value="'+tpEscape(values.restaurant)+'"><small>Use Transfer Employee on the profile to change outlets and preserve transfer history.</small></div>':
  '<div class="tp-field"><label for="tp-restaurant">Restaurant *</label><select id="tp-restaurant" name="restaurant">'+options.map(function(name){return'<option value="'+tpEscape(name)+'" '+(name===values.restaurant?'selected':'')+'>'+tpEscape(name)+'</option>';}).join("")+'</select></div>')+
  '<div class="tp-field"><label for="tp-method">Payment method *</label><select id="tp-method" name="method"><option value="CASH" '+(values.method==="CASH"?"selected":"")+'>CASH</option><option value="CHEQUE" '+(values.method==="CHEQUE"?"selected":"")+'>CHEQUE</option></select></div>'+
- '<div class="tp-field"><label for="tp-aadhaar">Aadhaar number (optional)</label><input id="tp-aadhaar" name="aadhaar" type="text" inputmode="numeric" maxlength="12" autocomplete="off" pattern="([0-9]{4}|[0-9]{12})" value="'+tpEscape(values.aadhaarLast4||"")+'" placeholder="4 or 12 digits"><small>For privacy, only the last 4 digits are saved on this device. The full Aadhaar number is never stored in this demo.</small></div>'+
+ '<div class="tp-field"><label for="tp-aadhaar">Aadhaar number (optional)</label><input id="tp-aadhaar" name="aadhaar" type="text" inputmode="numeric" maxlength="12" autocomplete="off" pattern="([0-9]{4}|[0-9]{12})" value="'+tpEscape(values.aadhaarLast4||"")+'" placeholder="4 or 12 digits"><small>For privacy, only the last 4 digits are saved on this device. The full Aadhaar number is not stored.</small></div>'+
  (emp?'<div class="tp-field tp-salaried-only"><label>Current monthly salary</label><strong>'+tpMoney(tpMonthSalary(emp,tpPeriod))+'</strong><small>To change it, open the employee profile and enter the new salary there.</small></div>':
  '<div class="tp-field tp-salaried-only"><label for="tp-salary">Starting monthly salary (₹) *</label><input id="tp-salary" name="salary" inputmode="numeric" '+(!parcel?'required':'disabled')+' value="'+(parcel?"0":tpRupees(values.salary))+'"></div>')+
  '<div class="tp-field tp-salaried-only"><label for="tp-leaves">Maximum paid leave days per month *</label><input id="tp-leaves" name="leaveAllowance" type="number" min="0" max="31" step="1" '+(!parcel?'required':'disabled')+' value="'+tpEscape(values.leaveAllowance||0)+'"></div>'+
  '<div class="tp-field tp-parcel-only"><label for="tp-parcel-gst">GST deducted from commissions (%)</label><input id="tp-parcel-gst" name="commissionGstRate" type="number" min="0" max="100" step="0.01" inputmode="decimal" '+(parcel?'required':'disabled')+' value="'+tpEscape(values.commissionGstRate==null?5:values.commissionGstRate)+'">'+
- '<small>Default 5%, as in your commission sheet. This is a demo deduction rate, not tax advice.</small></div></div>'+
+ '<small>Default 5%, as in your commission sheet. Verify the deduction rate against your current contract and applicable tax rules.</small></div></div>'+
 
  
  '<div class="tp-actions"><button class="tp-button tp-primary" type="submit">'+(emp?"Save employee":"Add employee")+'</button>'+tpButton("cancel-employee","Cancel","tp-light")+'</div></form></section>';
@@ -838,14 +838,14 @@ function tpHistory(){
 function tpSettings(){
  var rule=tpData.settings.leaveEarnEveryDays;
  var example=tpLeaveEarned(27,4,rule),cap2=tpLeaveEarned(27,2,rule);
- var out='<section class="tp-panel">'+tpToolbar("Payroll Settings","Configure leave money for this browser-local payroll demo.","")+
+ var out='<section class="tp-panel">'+tpToolbar("Payroll Settings","Configure leave calculations for this device-local payroll workspace.","")+
  '<div class="tp-form-grid"><div class="tp-field"><label for="tp-leave-interval">Earn 1 paid leave day for every ___ days worked</label>'+
  '<input id="tp-leave-interval" type="number" min="1" max="30" step="1" inputmode="numeric" value="'+rule+'">'+
  '<small>Default: 1 leave per 7 days worked. Choose a whole number from 1 to 30.</small></div>'+
  '<div class="tp-note">Each employee also has their own maximum paid leave allowance (for example 2 or 4 days). Set it under Employees → Edit. Earned leave is capped by that amount.</div></div>'+
  '<div class="tp-actions" style="margin-top:16px">'+tpButton("save-leave-settings","Save Leave Settings","tp-primary")+tpButton("go-employees","Edit Employee Allowances","tp-light")+'</div>'+
  '<div class="tp-note">Example: for 27 worked days, a 4-day allowance gives '+example+' paid leave days, and a 2-day allowance gives '+cap2+'. Leave pay = monthly salary ÷ 30 × earned leave days.</div>'+
- '<p class="sub">Changing the rule recalculates unfinalized demo monthly figures, including Payroll History. No real payroll is paid or submitted.</p></section>';
+ '<p class="sub">Changing this rule recalculates unfinalized monthly figures, including Payroll History. This software does not issue payments or submit payroll filings.</p></section>';
  return out;
 }
 function tpRender(){
@@ -857,7 +857,7 @@ function tpRender(){
  else if(tpTab==="sheets")out+=tpSheets();
  else if(tpTab==="history")out+=tpHistory();
  else out+=tpSettings();
- return out+'<footer class="tp-footer">Tablewise Payroll Demo · Local sample data only · Not a payroll or statutory compliance system</footer></div>';
+ return out+'<footer class="tp-footer">Tablewise Payroll · Saved on this device only · Verify payment records and statutory compliance separately</footer></div>';
 }
 
 payroll=tpRender;
@@ -873,12 +873,12 @@ function tpSetTab(sec){
  try{document.querySelector(".tp-app")?.scrollIntoView({behavior:"smooth",block:"start"});}catch(err){}
 }
 function tpPrintableTable(title,subtitle,heads,rows,summary,signatures){
- var output='<div class="tp-print-page"><div class="tp-print-head"><span>TABLEWISE RESTAURANT PAYROLL · DEMONSTRATION</span><h1>'+tpEscape(title)+'</h1><p>'+tpEscape(subtitle)+'</p></div>';
+ var output='<div class="tp-print-page"><div class="tp-print-head"><span>TABLEWISE RESTAURANT PAYROLL</span><h1>'+tpEscape(title)+'</h1><p>'+tpEscape(subtitle)+'</p></div>';
  output+='<table><thead><tr>'+heads.map(function(x){return'<th>'+tpEscape(x)+'</th>';}).join("")+'</tr></thead><tbody>'+
  rows.map(function(r){return'<tr>'+r.map(function(cell){return'<td>'+tpEscape(cell)+'</td>';}).join("")+'</tr>';}).join("")+'</tbody></table>';
  output+='<div class="tp-print-total">'+tpEscape(summary)+'</div>';
  if(signatures)output+='<div class="tp-print-signs"><span>Prepared by: ___________________</span><span>Authorised by: ___________________</span></div>';
- return output+'<p class="tp-print-demo">Sample payroll demonstration · Not a statutory payslip or payment authorisation</p></div>';
+ return output+'<p class="tp-print-demo">Payroll calculation summary · Not a statutory payslip or payment authorisation</p></div>';
 }
 // Generate a self-contained, downloadable PDF using canvas text (including Indian currency
 // and Unicode employee names) and native browser Blob APIs. No network or PDF service needed.
@@ -946,7 +946,7 @@ function tpPdfHeader(ctx,title,month,detail){
 }
 function tpPdfFooter(ctx,num){
  ctx.strokeStyle="#e2e9e9";ctx.beginPath();ctx.moveTo(38,796);ctx.lineTo(557,796);ctx.stroke();
- tpPdfText(ctx,"PAYROLL DEMO  ·  VERIFY BEFORE PAYMENT",38,814,8,false,"#819198");
+ tpPdfText(ctx,"PAYROLL SUMMARY  ·  VERIFY BEFORE PAYMENT",38,814,8,false,"#819198");
  tpPdfText(ctx,"Page "+num,557,814,8,false,"#819198",0,"right");
 }
 function tpPdfImage(page){
@@ -1354,7 +1354,7 @@ document.addEventListener("submit",function(ev){
  if(!name||!designation||!restaurant||!/^\d{4}-\d{2}-\d{2}$/.test(joined)||(!parcel&&(salary===null||salary<=0))||!["CASH","CHEQUE"].includes(method)||!Number.isSafeInteger(leaveAllowance)||leaveAllowance<0||leaveAllowance>31||!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(salaryEffectiveMonth)){
   uxAlert("Enter a name, designation, joining date, restaurant, salary, CASH/CHEQUE method and whole-number leave allowance (0–31).");return;
  }
- if(!parcel&&salary>1000000000)return uxAlert("For this demo, monthly salary must be at most ₹1,00,00,000.");
+ if(!parcel&&salary>1000000000)return uxAlert("Monthly salary must be at most ₹1,00,00,000.");
  var existing=tpEditing&&tpEditing!=="new"?tpEmp(tpEditing):null;
  if(tpEditing!=="new"&&!existing)return uxAlert("Employee no longer exists. Refresh Payroll.");
  if(existing&&restaurant!==existing.restaurant)return uxAlert("Use Transfer Employee in the employee profile to move outlets while keeping attendance and bonus history.");
@@ -1612,9 +1612,9 @@ var tpPreviousRestaurantSettings=settings;
 settings=function(){
  var main=tpPreviousRestaurantSettings.apply(this,arguments);
  return main+'<section class="panel" style="margin-top:18px"><h2 class="panel-title">Payroll Leave Settings</h2>'+
- '<p class="panel-sub">Current demo rule: 1 paid leave day per '+tpData.settings.leaveEarnEveryDays+' days worked. Each employee has a maximum paid leave allowance.</p>'+
+ '<p class="panel-sub">Current rule: 1 paid leave day per '+tpData.settings.leaveEarnEveryDays+' days worked. Each employee has a maximum paid leave allowance.</p>'+
  '<button type="button" class="btn primary" data-tp-open-settings="1">Configure Payroll Leave Rule</button>'+
- '<p class="sub">Payroll demo settings are saved in this browser only.</p></section>';
+ '<p class="sub">Payroll settings are stored in this browser only.</p></section>';
 };
 document.addEventListener("click",function(ev){
  var b=ev.target.closest&&ev.target.closest("button[data-tp-open-settings]");
