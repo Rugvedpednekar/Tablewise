@@ -93,7 +93,8 @@ export function validateBillAgainstOrder(state:any,bill:any,order:any):boolean{
       actual.gross!==expected.gross||actual.discount!==expected.discount||
       actual.taxable!==expected.taxable||actual.cgst!==expected.cgst||
       actual.sgst!==expected.sgst||actual.total!==expected.total||
-      actual.cgstBP!==expected.cgstBP||actual.sgstBP!==expected.sgstBP)return false;
+      (actual.cgstBP!=null&&actual.cgstBP!==expected.cgstBP)||
+      (actual.sgstBP!=null&&actual.sgstBP!==expected.sgstBP))return false;
    if(saved.name!=null&&actual.name!==saved.name)return false;
    if(saved.code!=null&&actual.code!==saved.code)return false;
   }
